@@ -1,0 +1,37 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "markdown",
+      "title": "Markdown",
+      "scope": "text.markdown",
+      "path": ".",
+      "file-types": ["md"],
+      "highlights": "queries/highlights.scm",
+      "external-files": [
+        "src/characters.h",
+        "src/entities.h",
+        "src/tokens.h",
+        "unicode/characters.js",
+        "unicode/properties.json",
+        "unicode/ranges.js"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "description": "Tree-sitter grammar for Markdown.",
+    "license": "MIT",
+    "links": {
+      "repository": "https://github.com/konomanoasa/tree-sitter-markdown"
+    }
+  },
+  "bindings": {
+    "c": false,
+    "go": false,
+    "node": true,
+    "python": true,
+    "rust": true,
+    "swift": false
+  }
+}

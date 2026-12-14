@@ -1,0 +1,312 @@
+==================
+Rows preserve only cells present in the input
+==================
+a | b
+:- | -:
+c
+d | e | f
+---
+
+(document
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)
+      (table_alignment))
+    (table_row
+      (table_cell
+        (text)))
+    (table_row
+      (table_cell
+        (text))
+      (table_cell
+        (text))
+      (table_cell
+        (text)))))
+
+==================
+Mismatched delimiter count preserves the paragraph
+==================
+a | b
+--- |
+---
+
+(document
+  (paragraph
+    (text)
+    (soft_line_break)
+    (text)))
+
+==================
+A mismatched delimiter row leaves no header to the paragraph
+==================
+a
+-|-
+b|c
+-|-
+---
+
+(document
+  (paragraph
+    (text)
+    (soft_line_break)
+    (text)
+    (soft_line_break)
+    (text)
+    (soft_line_break)
+    (text)))
+
+==================
+A definition immediately before a table resolves a later shortcut
+==================
+[a]: /u
+b|c
+-|-
+
+[a]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)
+      (table_alignment)))
+  (paragraph
+    (link
+      (text))))
+
+==================
+Backslashes in text and labels before a table follow paragraph rules
+==================
+a\\|
+[a\|b]
+c|d
+-|-
+
+[a|b]: /u
+---
+
+(document
+  (paragraph
+    (text)
+    (backslash_escape)
+    (text)
+    (soft_line_break)
+    (text)
+    (backslash_escape)
+    (text))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)
+      (table_alignment)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)))
+
+==================
+A lazy line can be the header of a quoted table
+==================
+> a
+b|c
+> -|-
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text))
+    (table
+      (table_header
+        (table_cell
+          (text))
+        (table_cell
+          (text)))
+      (block_quote_marker)
+      (table_delimiter_row
+        (table_alignment)
+        (table_alignment)))))
+
+==================
+A list item takes precedence over a delimiter row
+==================
+a
+- |
+---
+
+(document
+  (paragraph
+    (text))
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+A left aligned single column needs no pipe
+==================
+a
+:-
+---
+
+(document
+  (table
+    (table_header
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment))))
+
+==================
+An escaped pipe inside code is part of the first cell
+==================
+| a | b |
+| - | - |
+| `x\|y` | *b* |
+---
+
+(document
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)
+      (table_alignment))
+    (table_row
+      (table_cell
+        (code_span
+          (code_span_delimiter)
+          (code_text)
+          (code_span_delimiter)))
+      (table_cell
+        (emphasis
+          (emphasis_delimiter)
+          (text)
+          (emphasis_delimiter))))))
+
+==================
+The backslash before a pipe is gone when escapes and labels are read
+:cst
+==================
+|[a\|b]|
+|-|
+|\\|c|d
+
+[a|b]: /u
+---
+0:0 - 4:9   document
+0:0 - 2:7     table
+0:0 - 0:8       table_header
+0:0 - 0:1         "|"
+0:1 - 0:7         table_cell
+0:1 - 0:7           link
+0:1 - 0:2             "["
+0:2 - 0:3             text `a`
+0:3 - 0:5             backslash_escape `\\|`
+0:5 - 0:6             text `b`
+0:6 - 0:7             "]"
+0:7 - 0:8         "|"
+1:0 - 1:3       table_delimiter_row
+1:0 - 1:1         "|"
+1:1 - 1:2         table_alignment `-`
+1:2 - 1:3         "|"
+2:0 - 2:7       table_row
+2:0 - 2:1         "|"
+2:1 - 2:5         table_cell
+2:1 - 2:4           backslash_escape `\\\\|`
+2:4 - 2:5           text `c`
+2:5 - 2:6         "|"
+2:6 - 2:7         table_cell
+2:6 - 2:7           text `d`
+4:0 - 4:9     link_reference_definition
+4:0 - 4:1       "["
+4:1 - 4:4       label: link_label `a|b`
+4:4 - 4:5       "]"
+4:5 - 4:6       ":"
+4:7 - 4:9       destination: link_destination `/u`
+
+==================
+A quoted table holds its rows and the markers between them
+:cst
+==================
+>  |a | 
+> |-| 
+>   |b  
+---
+0:0 - 2:8   document
+0:0 - 2:6     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:3 - 2:6       table
+0:3 - 0:7         table_header
+0:3 - 0:4           "|"
+0:4 - 0:5           table_cell
+0:4 - 0:5             text `a`
+0:6 - 0:7           "|"
+1:0 - 1:1         block_quote_marker `>`
+1:2 - 1:5         table_delimiter_row
+1:2 - 1:3           "|"
+1:3 - 1:4           table_alignment `-`
+1:4 - 1:5           "|"
+2:0 - 2:1         block_quote_marker `>`
+2:4 - 2:6         table_row
+2:4 - 2:5           "|"
+2:5 - 2:6           table_cell
+2:5 - 2:6             text `b`
+
+==================
+Indented code ends a table even without a blank line
+==================
+a
+:-
+    x
+---
+
+(document
+  (table
+    (table_header
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)))
+  (indented_code_block
+    (code_text)))
+
+==================
+An empty list item may start after the delimiter row
+==================
+a
+:-
++
+---
+
+(document
+  (table
+    (table_header
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)))
+  (list
+    (list_item
+      (list_marker))))

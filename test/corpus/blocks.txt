@@ -1,0 +1,891 @@
+==================
+A paragraph followed by an underline is a Setext heading
+==================
+a
+---
+---
+
+(document
+  (setext_heading
+    (text)
+    underline: (setext_underline)))
+
+==================
+A blank line separates a paragraph from a thematic break
+==================
+a
+
+---
+---
+
+(document
+  (paragraph
+    (text))
+  (thematic_break))
+
+==================
+Emphasis spans an explicit quote continuation
+==================
+> *a
+> b*
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (emphasis
+        (emphasis_delimiter)
+        (text)
+        (soft_line_break)
+        (block_quote_marker)
+        (text)
+        (emphasis_delimiter)))))
+
+==================
+Emphasis spans a lazy quote continuation
+==================
+> *a
+b*
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (emphasis
+        (emphasis_delimiter)
+        (text)
+        (soft_line_break)
+        (text)
+        (emphasis_delimiter)))))
+
+==================
+An unquoted blank line ends the quote and unpaired stars are text
+==================
+> *a
+
+> b*
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)))
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text))))
+
+==================
+ATX heading keeps both runs of hashes
+==================
+## Title ##
+---
+
+(document
+  (atx_heading
+    opening: (atx_marker)
+    (text)
+    closing: (atx_marker)))
+
+==================
+A quoted open fence stops at the paragraph outside
+==================
+> ~~~
+> x
+z
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (fenced_code_block
+      opening: (code_fence)
+      (block_quote_marker)
+      (code_text)))
+  (paragraph
+    (text)))
+
+==================
+A fence removes no more than its own indentation from a line
+:cst
+==================
+  ~~~
+    a
+ b
+  ~~~
+---
+0:0 - 3:5   document
+0:2 - 3:5     fenced_code_block
+0:2 - 0:5       opening: code_fence `~~~`
+1:2 - 1:5       code_text `  a`
+2:1 - 2:2       code_text `b`
+3:2 - 3:5       closing: code_fence `~~~`
+
+==================
+A shorter run cannot close a fenced block
+==================
+~~~~ js
+~~~
+~~~~
+---
+
+(document
+  (fenced_code_block
+    opening: (code_fence)
+    (info_string)
+    (code_text)
+    closing: (code_fence)))
+
+==================
+A script block ends on its closing line
+==================
+<script>
+*code*
+</script>
+next
+---
+
+(document
+  (html_block
+    (html_text)
+    (html_text)
+    (html_text))
+  (paragraph
+    (text)))
+
+==================
+Ordered sublist belongs to the first task
+==================
+- [x] first
+  1. inner
+- [ ] second
+---
+
+(document
+  (list
+    (task_list_item
+      (list_marker)
+      (task_checked)
+      (paragraph
+        (text))
+      (list
+        (list_item
+          (list_marker)
+          (paragraph
+            (text)))))
+    (task_list_item
+      (list_marker)
+      (task_unchecked)
+      (paragraph
+        (text)))))
+
+==================
+Only the leading task marker determines the checkbox state
+:cst
+==================
+- [ ] a [x]
+- [X] b [ ]
+---
+0:0  - 1:11   document
+0:0  - 1:11     list
+0:0  - 0:11       task_list_item
+0:0  - 0:1          list_marker `-`
+0:2  - 0:5          task_unchecked `[ ]`
+0:6  - 0:11         paragraph
+0:6  - 0:11           text `a [x]`
+1:0  - 1:11       task_list_item
+1:0  - 1:1          list_marker `-`
+1:2  - 1:5          task_checked `[X]`
+1:6  - 1:11         paragraph
+1:6  - 1:11           text `b [ ]`
+
+==================
+Only paragraph text follows a checkbox
+==================
+- [ ] # a
+- [x] > b
+---
+
+(document
+  (list
+    (task_list_item
+      (list_marker)
+      (task_unchecked)
+      (paragraph
+        (text)))
+    (task_list_item
+      (list_marker)
+      (task_checked)
+      (paragraph
+        (text)))))
+
+==================
+Tasks can begin after list and quote markers
+==================
+- - [ ] a
+
+> - [x] b
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (list
+        (task_list_item
+          (list_marker)
+          (task_unchecked)
+          (paragraph
+            (text))))))
+  (block_quote
+    (block_quote_marker)
+    (list
+      (task_list_item
+        (list_marker)
+        (task_checked)
+        (paragraph
+          (text))))))
+
+==================
+A quoted task owns continuation markers on either side of its checkbox
+==================
+> -
+>   [x]
+>   a
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (list
+      (task_list_item
+        (list_marker)
+        (block_quote_marker)
+        (task_checked)
+        (block_quote_marker)
+        (paragraph
+          (text))))))
+
+==================
+A tab inside a checkbox leaves a following definition in the task paragraph
+==================
+- [	] [a]: /u
+
+[a]
+---
+
+(document
+  (list
+    (task_list_item
+      (list_marker)
+      (task_unchecked)
+      (paragraph
+        (text))))
+  (paragraph
+    (text)))
+
+==================
+A number without an ordered list delimiter remains part of the first paragraph
+:cst
+==================
+-
+  10 [x] b
+---
+0:0  - 1:10   document
+0:0  - 1:10     list
+0:0  - 1:10       list_item
+0:0  - 0:1          list_marker `-`
+1:2  - 1:10         paragraph
+1:2  - 1:10           text `10 [x] b`
+
+==================
+Only the nested ordered item starts with a checkbox
+==================
+-
+  10. [x] b
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (list
+        (task_list_item
+          (list_marker)
+          (task_checked)
+          (paragraph
+            (text)))))))
+
+==================
+A heading and indented code cannot start a task
+==================
+- [x] a
+  ---
+-     [ ] code
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (setext_heading
+        (text)
+        underline: (setext_underline)))
+    (list_item
+      (list_marker)
+      (indented_code_block
+        (code_text)))))
+
+==================
+An indented block spans adjacent code lines
+==================
+    x
+    y
+---
+
+(document
+  (indented_code_block
+    (code_text)
+    (code_text)))
+
+==================
+Blank lines belong to an indented block only between its code lines
+:cst
+==================
+    a
+
+      
+    b
+     
+c
+---
+0:0 - 5:1   document
+0:0 - 3:5     indented_code_block
+0:4 - 0:5       code_text `a`
+2:4 - 2:6       code_text `  `
+3:4 - 3:5       code_text `b`
+5:0 - 5:1     paragraph
+5:0 - 5:1       text `c`
+
+==================
+Dedenting to an identical marker returns to the outer list
+==================
+- a
+  - b
+- c
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))
+      (list
+        (list_item
+          (list_marker)
+          (paragraph
+            (text)))))
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+An unquoted item starts a new list outside the quote
+==================
+> - a
+- b
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (list
+      (list_item
+        (list_marker)
+        (paragraph
+          (text)))))
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+A marker that continues a quote follows the blocks that end before it
+:cst
+==================
+> - a
+>
+>   > b
+>
+>  - c
+>
+> d
+---
+0:0 - 6:3   document
+0:0 - 6:3     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 4:6       list
+0:2 - 2:7         list_item
+0:2 - 0:3           list_marker `-`
+0:4 - 0:5           paragraph
+0:4 - 0:5             text `a`
+1:0 - 1:1           block_quote_marker `>`
+2:0 - 2:1           block_quote_marker `>`
+2:4 - 2:7           block_quote
+2:4 - 2:5             block_quote_marker `>`
+2:6 - 2:7             paragraph
+2:6 - 2:7               text `b`
+3:0 - 3:1         block_quote_marker `>`
+4:0 - 4:1         block_quote_marker `>`
+4:3 - 4:6         list_item
+4:3 - 4:4           list_marker `-`
+4:5 - 4:6           paragraph
+4:5 - 4:6             text `c`
+5:0 - 5:1       block_quote_marker `>`
+6:0 - 6:1       block_quote_marker `>`
+6:2 - 6:3       paragraph
+6:2 - 6:3         text `d`
+
+==================
+A trailing space makes a checkbox a task but stays outside the item
+:cst
+==================
+- [x]
+- [x] 
+---
+0:0 - 1:6   document
+0:0 - 1:5     list
+0:0 - 0:5       list_item
+0:0 - 0:1         list_marker `-`
+0:2 - 0:5         paragraph
+0:2 - 0:5           text `[x]`
+1:0 - 1:5       task_list_item
+1:0 - 1:1         list_marker `-`
+1:2 - 1:5         task_checked `[x]`
+
+==================
+Textarea stops at a blank line and cannot interrupt a paragraph
+==================
+<textarea>
+
+*abc*
+</textarea>
+---
+
+(document
+  (html_block
+    (html_text))
+  (paragraph
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter))
+    (soft_line_break)
+    (inline_html)))
+
+==================
+Only uppercase CDATA opens a raw block
+==================
+<![cdata[a
+
+*b*]]>
+
+<![CDATA[a
+
+*b*]]>
+---
+
+(document
+  (paragraph
+    (text))
+  (paragraph
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter))
+    (text))
+  (html_block
+    (html_text)
+    (html_text)))
+
+==================
+An empty ordered item separates two paragraphs in one list
+==================
+1. alpha
+2.
+3. beta
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))
+    (list_item
+      (list_marker))
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+An empty item cannot interrupt a paragraph even with trailing spaces
+==================
+a
+*  
+b
+---
+
+(document
+  (paragraph
+    (text)
+    (soft_line_break)
+    (text)
+    (hard_line_break)
+    (text)))
+
+==================
+Only an ordered item that counts from one interrupts a paragraph
+==================
+a
+00. b
+010) c
+01. d
+---
+
+(document
+  (paragraph
+    (text)
+    (soft_line_break)
+    (text)
+    (soft_line_break)
+    (text))
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+An empty item cannot continue across a blank line
+==================
++
+
+  outside
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)))
+  (paragraph
+    (text)))
+
+==================
+A tab advances through two levels of list indentation
+==================
+ - a
+   - b
+	 - c
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))
+      (list
+        (list_item
+          (list_marker)
+          (paragraph
+            (text))
+          (list
+            (list_item
+              (list_marker)
+              (paragraph
+                (text)))))))))
+
+==================
+A sibling after a blank line stays in the list of an empty item
+==================
+-
+
+- next
+---
+
+(document
+  (list
+    (list_item
+      (list_marker))
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+Further blank lines keep the sibling of an empty item
+==================
+-
+
+
+- next
+---
+
+(document
+  (list
+    (list_item
+      (list_marker))
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+An ordered list can start outside an uncontinued quote
+==================
+> alpha
+2. beta
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)))
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+A slash directly after the name starts no block of literal HTML
+==================
+<pre/>a
+<pre /> b
+---
+
+(document
+  (paragraph
+    (inline_html)
+    (text))
+  (html_block
+    (html_text)))
+
+==================
+A complete HTML tag outside a list starts a block
+==================
+- alpha
+<i>
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))))
+  (html_block
+    (html_text)))
+
+==================
+An explicit quote continuation keeps a later number and tag in the paragraph
+==================
+> alpha
+> 2. beta
+> <i>
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (inline_html))))
+
+==================
+A lazy line drops its indentation in code and after a backslash
+:cst
+==================
+> `a
+  b`
+
+> c\
+  d
+---
+0:0 - 4:3   document
+0:0 - 1:4     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 1:4       paragraph
+0:2 - 1:4         code_span
+0:2 - 0:3           code_span_delimiter `\``
+0:3 - 0:4           code_text `a`
+1:2 - 1:3           code_text `b`
+1:3 - 1:4           code_span_delimiter `\``
+3:0 - 4:3     block_quote
+3:0 - 3:1       block_quote_marker `>`
+3:2 - 4:3       paragraph
+3:2 - 3:3         text `c`
+3:3 - 4:0         hard_line_break
+3:3 - 3:5           `\\\n`
+4:2 - 4:3         text `d`
+
+==================
+A lazy line indented like code starts with no quote marker
+:cst
+==================
+> a
+	> b
+---
+0:0 - 1:4   document
+0:0 - 1:4     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 1:4       paragraph
+0:2 - 0:3         text `a`
+0:3 - 1:0         soft_line_break
+0:3 - 0:4           `\n`
+1:1 - 1:4         text `> b`
+
+==================
+A tab after the list margin stops at column four
+==================
+- first
+
+  	second
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))
+      (paragraph
+        (text)))))
+
+==================
+The unused part of a tab can supply code indentation in a quoted line
+==================
+>	  code
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (indented_code_block
+      (code_text))))
+
+==================
+An overlong tabbed list margin starts indented code
+==================
+-	  code
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (indented_code_block
+        (code_text)))))
+
+==================
+A tab that crosses the list margin still indents the rest of a paragraph
+==================
+- first
+	  - other
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text)
+        (soft_line_break)
+        (text)))))
+
+==================
+An underline ends an incomplete reference definition
+==================
+[x]:
+===
+
+[x]
+---
+
+(document
+  (setext_heading
+    (text)
+    underline: (setext_underline))
+  (paragraph
+    (text)))
+
+==================
+An underline after a complete reference definition has no heading text
+==================
+[x]: /u
+---
+
+[x]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (text))
+  (paragraph
+    (link
+      (text))))
+
+==================
+An indented destination continues the same definition
+==================
+[x]:
+    ###
+
+[x]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (link
+      (text))))
+
+==================
+A lazy continuation after a definition stays quoted
+==================
+> [x]: /url
+text
+
+[x]
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (link_reference_definition
+      label: (link_label)
+      destination: (link_destination))
+    (paragraph
+      (text)))
+  (paragraph
+    (link
+      (text))))

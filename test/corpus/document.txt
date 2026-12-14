@@ -1,0 +1,21 @@
+==================
+Empty document has no blocks
+==================
+
+---
+
+(document)
+
+==================
+Blank lines separate paragraphs
+==================
+alpha
+
+beta
+---
+
+(document
+  (paragraph
+    (text))
+  (paragraph
+    (text)))

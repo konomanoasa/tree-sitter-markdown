@@ -1,0 +1,459 @@
+==================
+A triple run nests strong emphasis inside emphasis
+==================
+***a***
+---
+
+(document
+  (paragraph
+    (emphasis
+      (emphasis_delimiter)
+      (strong_emphasis
+        (strong_emphasis_delimiter)
+        (text)
+        (strong_emphasis_delimiter))
+      (emphasis_delimiter))))
+
+==================
+Both tilde widths work and word internal underscores stay literal
+==================
+~a~ foo_bar_baz ~~b~~
+---
+
+(document
+  (paragraph
+    (strikethrough
+      (strikethrough_delimiter)
+      (text)
+      (strikethrough_delimiter))
+    (text)
+    (strikethrough
+      (strikethrough_delimiter)
+      (text)
+      (strikethrough_delimiter))))
+
+==================
+An underscore opens emphasis after U+2E3C but not after U+A8FC
+==================
+a⸼_b_
+
+a꣼_b_
+---
+
+(document
+  (paragraph
+    (text)
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter)))
+  (paragraph
+    (text)))
+
+==================
+A run that cannot close one opener still closes an earlier one
+==================
+**a*b*c*
+---
+
+(document
+  (paragraph
+    (text)
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter))
+    (text)))
+
+==================
+A tilde run of another width cancels the open one
+==================
+~a *b* c~~ d~
+---
+
+(document
+  (paragraph
+    (text)
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter))
+    (text)))
+
+==================
+Adjacent tildes count as punctuation on both sides of an emphasis delimiter
+==================
+*a~*b
+
+a*~b*
+---
+
+(document
+  (paragraph
+    (text))
+  (paragraph
+    (text)))
+
+==================
+Only valid names and numeric references are recognized
+==================
+\*&amp;&unknown;&#42;&#x2a;
+---
+
+(document
+  (paragraph
+    (backslash_escape)
+    (character_reference)
+    (text)
+    (character_reference)
+    (character_reference)))
+
+==================
+Decimal and hexadecimal references count leading zeros toward their limits
+==================
+&#0000097; &#00000097; &#x000061; &#x0000061;
+---
+
+(document
+  (paragraph
+    (character_reference)
+    (text)
+    (character_reference)
+    (text)))
+
+==================
+Inline tags, links and literal code use distinct boundaries
+==================
+a <em>z</em> <https://example.org> <a@example.org> `**b**`
+---
+
+(document
+  (paragraph
+    (text)
+    (inline_html)
+    (text)
+    (inline_html)
+    (text)
+    (autolink
+      (uri))
+    (text)
+    (autolink
+      (email_address))
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))))
+
+==================
+An address in angle brackets takes precedence over markup
+==================
+<!a@b> <a/b@c>
+---
+
+(document
+  (paragraph
+    (autolink
+      (email_address))
+    (text)
+    (autolink
+      (email_address))))
+
+==================
+Spaces and backslash before continuing lines make hard breaks
+==================
+a  
+b\
+c
+d
+---
+
+(document
+  (paragraph
+    (text)
+    (hard_line_break)
+    (text)
+    (hard_line_break)
+    (text)
+    (soft_line_break)
+    (text)))
+
+==================
+Multiline code keeps the intervening quote marker out of its text
+==================
+> `a
+> b`
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (code_span
+        (code_span_delimiter)
+        (code_text)
+        (block_quote_marker)
+        (code_text)
+        (code_span_delimiter)))))
+
+==================
+An unmatched run leaves later pairs of equal width available
+==================
+`a ``b`` ``c``
+---
+
+(document
+  (paragraph
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))))
+
+==================
+Line endings inside HTML belong to the tag and comment
+==================
+before <span
+  id='x'> <!-- first
+second -->
+</pre>
+---
+
+(document
+  (paragraph
+    (text)
+    (inline_html)
+    (text)
+    (inline_html)
+    (soft_line_break)
+    (inline_html)))
+
+==================
+Malformed comments remain text before a valid comment
+==================
+a <!-- double -- hyphen --> b <!-- c---> <!--> <!---> <!----> d
+---
+
+(document
+  (paragraph
+    (text)
+    (inline_html)
+    (text)))
+
+==================
+Instructions and CDATA stop at the first closing sequence
+:cst
+==================
+a <? b ??> ?> c
+a <![CDATA[ b ]]]> ]]> c
+---
+0:0  - 1:24   document
+0:0  - 1:24     paragraph
+0:0  - 0:2        text `a `
+0:2  - 0:10       inline_html `<? b ??>`
+0:10 - 0:15       text ` ?> c`
+0:15 - 1:0        soft_line_break
+0:15 - 0:16         `\n`
+1:0  - 1:2        text `a `
+1:2  - 1:18       inline_html `<![CDATA[ b ]]]>`
+1:18 - 1:24       text ` ]]> c`
+
+==================
+An unfinished comment does not hide later markup
+==================
+a <!-- b <!C d> <![cdata[e]]> <![CDATA[f]]>
+---
+
+(document
+  (paragraph
+    (text)
+    (inline_html)
+    (text)
+    (inline_html)))
+
+==================
+Inline declarations require uppercase letters followed by whitespace
+==================
+x <!lower stuff> <!A> <!DOCTYPE html>
+---
+
+(document
+  (paragraph
+    (text)
+    (inline_html)))
+
+==================
+URL prefixes require a valid starting position and a dotted domain
+==================
+www.test x=https://a.example http://localhost ftp://files.test https://a..b
+---
+
+(document
+  (paragraph
+    (text)))
+
+==================
+URL domains accept Unicode letters and decimal digits but not symbols or unassigned characters
+==================
+https://例え.テスト www.é.１２
+
+https://😀.example https://᙭.example https://꣼.example
+---
+
+(document
+  (paragraph
+    (extended_autolink
+      (uri))
+    (text)
+    (extended_autolink
+      (uri)))
+  (paragraph
+    (text)))
+
+==================
+Quotes and standalone semicolons stay in URLs while entity-like endings do not
+:cst
+==================
+https://a.b' http://x.y; www.a.b&foo1;
+---
+0:0  - 0:38   document
+0:0  - 0:38     paragraph
+0:0  - 0:12       extended_autolink
+0:0  - 0:12         uri `https://a.b'`
+0:12 - 0:13       text ` `
+0:13 - 0:24       extended_autolink
+0:13 - 0:24         uri `http://x.y;`
+0:24 - 0:25       text ` `
+0:25 - 0:32       extended_autolink
+0:25 - 0:32         uri `www.a.b`
+0:32 - 0:38       text `&foo1;`
+
+==================
+Only earlier host components may contain underscores
+==================
+http://bad_host.org https://a.b.c.d.e.f.g.h.i.j.k.l.bad_host.org https://ok_host.a.org/path_x
+---
+
+(document
+  (paragraph
+    (text)
+    (extended_autolink
+      (uri))))
+
+==================
+A failed domain does not hide a later URL after an underscore
+==================
+https://a.._www.example.com http://x_http://a.b
+---
+
+(document
+  (paragraph
+    (text)
+    (extended_autolink
+      (uri))
+    (text)
+    (extended_autolink
+      (uri))))
+
+==================
+Whitespace inside unresolved brackets permits extended links
+==================
+[a@b.cc] [ http://a.b ] [ http://a.b ](url) [ a@b.cc ](url)
+---
+
+(document
+  (paragraph
+    (text)
+    (extended_autolink
+      (uri))
+    (text)
+    (link
+      (text)
+      destination: (link_destination))
+    (text)
+    (link
+      (text)
+      destination: (link_destination))))
+
+==================
+Addresses resolve escapes and references but cannot start after an at sign
+:cst
+==================
+a\@b.c d&#64;e.f
+a@b.c@d.e a@b.c._
+---
+0:0  - 1:17   document
+0:0  - 1:17     paragraph
+0:0  - 0:6        extended_autolink
+0:0  - 0:6          email_address `a\\@b.c`
+0:6  - 0:7        text ` `
+0:7  - 0:16       extended_autolink
+0:7  - 0:16         email_address `d&#64;e.f`
+0:16 - 1:0        soft_line_break
+0:16 - 0:17         `\n`
+1:0  - 1:5        extended_autolink
+1:0  - 1:5          email_address `a@b.c`
+1:5  - 1:17       text `@d.e a@b.c._`
+
+==================
+Email accepts a final digit but rejects empty segments and a final hyphen
+:cst
+==================
+a@b.c1 a@.b a@b..c a@b.c- a@b.c..d
+---
+0:0  - 0:34   document
+0:0  - 0:34     paragraph
+0:0  - 0:6        extended_autolink
+0:0  - 0:6          email_address `a@b.c1`
+0:6  - 0:34       text ` a@.b a@b..c a@b.c- a@b.c..d`
+
+==================
+Emphasis delimiters are outside the enclosed email address
+==================
+_a@b.cc_ a_b@name_x.org
+---
+
+(document
+  (paragraph
+    (emphasis
+      (emphasis_delimiter)
+      (extended_autolink
+        (email_address))
+      (emphasis_delimiter))
+    (text)
+    (extended_autolink
+      (email_address))))
+
+==================
+A www prefix cannot supply a missing domain segment
+==================
+see www.abc_ here
+
+see www.abc_
+
+www.) www.&amp;
+---
+
+(document
+  (paragraph
+    (text))
+  (paragraph
+    (text))
+  (paragraph
+    (text)
+    (character_reference)))
+
+==================
+Bare addresses use ASCII letters and cannot use overlong numeric references
+==================
+あ@a.b a@例え.テスト a&#00000064;b.c a&#x0000040;b.c
+---
+
+(document
+  (paragraph
+    (text)))

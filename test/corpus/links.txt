@@ -1,0 +1,505 @@
+==================
+A definition after the shortcut stays at its source position
+==================
+[a]
+
+[a]: /u
+---
+
+(document
+  (paragraph
+    (link
+      (text)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)))
+
+==================
+An indented code block does not define a label
+==================
+[a]
+
+    [a]: /u
+---
+
+(document
+  (paragraph
+    (text))
+  (indented_code_block
+    (code_text)))
+
+==================
+A preceding definition enables a shortcut
+==================
+[a]: /u
+
+[a]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (link
+      (text))))
+
+==================
+Inline links preserve nested brackets, escaped parentheses and titles
+==================
+[a [b] *c*](foo(bar)\) "title")
+---
+
+(document
+  (paragraph
+    (link
+      (text)
+      (emphasis
+        (emphasis_delimiter)
+        (text)
+        (emphasis_delimiter))
+      destination: (link_destination)
+      title: (link_title))))
+
+==================
+Unbalanced destinations and escaped closing quotes invalidate targets
+==================
+[a](b( "c") [x](u "b\")
+
+[d]: (
+
+[d]
+---
+
+(document
+  (paragraph
+    (text)
+    (backslash_escape)
+    (text))
+  (paragraph
+    (text))
+  (paragraph
+    (text)))
+
+==================
+An escaped quote inside a title and an escaped backslash before its end
+==================
+[a](u "b\"c\\")
+
+[d]: /u 'a\'b'
+---
+
+(document
+  (paragraph
+    (link
+      (text)
+      destination: (link_destination)
+      title: (link_title)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)
+    title: (link_title)))
+
+==================
+Even an escaped line ending interrupts an angle enclosed destination
+==================
+> [a](<b\
+> c> 'd')
+
+[a]: <e\
+f>
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)
+      (hard_line_break)
+      (block_quote_marker)
+      (text)))
+  (paragraph
+    (text)
+    (hard_line_break)
+    (text)))
+
+==================
+A caret can occur anywhere in an image description
+==================
+![^a](/b) ![c^](/d)
+---
+
+(document
+  (paragraph
+    (image
+      (text)
+      destination: (link_destination))
+    (text)
+    (image
+      (text)
+      destination: (link_destination))))
+
+==================
+An inner link still prevents an outer link after more brackets
+==================
+[a [b](c) [d] e](f)
+[<http://a.b>](c)
+---
+
+(document
+  (paragraph
+    (text)
+    (link
+      (text)
+      destination: (link_destination))
+    (text)
+    (soft_line_break)
+    (text)
+    (autolink
+      (uri))
+    (text)))
+
+==================
+An image description can contain a link
+==================
+![[a](b)](c)
+---
+
+(document
+  (paragraph
+    (image
+      (link
+        (text)
+        destination: (link_destination))
+      destination: (link_destination))))
+
+==================
+An image inside a link keeps its angle enclosed destination
+==================
+[![a](<image file>)](/page)
+---
+
+(document
+  (paragraph
+    (link
+      (image
+        (text)
+        destination: (link_destination))
+      destination: (link_destination))))
+
+==================
+Unicode case folding and space normalization select the reference label
+==================
+[link][straße  x] [STRASSE X][] ![strasse x]
+
+[STRASSE X]: /ok 'name'
+---
+
+(document
+  (paragraph
+    (link
+      (text)
+      label: (link_label))
+    (text)
+    (link
+      (text))
+    (text)
+    (image
+      (text)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)
+    title: (link_title)))
+
+==================
+Reference labels fold U+1C80 but keep U+1C90 distinct
+==================
+[ᲀ] [Ა]
+
+[в]: /v
+[ა]: /a
+---
+
+(document
+  (paragraph
+    (link
+      (text))
+    (text))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)))
+
+==================
+Empty brackets collapse a reference while a blank label follows the shortcut
+:cst
+==================
+[a][ ] [a][]
+
+[a]: /u
+---
+0:0  - 2:7    document
+0:0  - 0:12     paragraph
+0:0  - 0:3        link
+0:0  - 0:1          "["
+0:1  - 0:2          text `a`
+0:2  - 0:3          "]"
+0:3  - 0:7        text `[ ] `
+0:7  - 0:12       link
+0:7  - 0:8          "["
+0:8  - 0:9          text `a`
+0:9  - 0:10         "]"
+0:10 - 0:11         "["
+0:11 - 0:12         "]"
+2:0  - 2:7      link_reference_definition
+2:0  - 2:1        "["
+2:1  - 2:2        label: link_label `a`
+2:2  - 2:3        "]"
+2:3  - 2:4        ":"
+2:5  - 2:7        destination: link_destination `/u`
+
+==================
+Whitespace alone leaves a shortcut followed by literal brackets
+:cst
+==================
+> [a][
+> ]
+
+[a]: /u
+---
+0:0 - 3:7   document
+0:0 - 1:3     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 1:3       paragraph
+0:2 - 0:5         link
+0:2 - 0:3           "["
+0:3 - 0:4           text `a`
+0:4 - 0:5           "]"
+0:5 - 0:6         text `[`
+0:6 - 1:0         soft_line_break
+0:6 - 0:7           `\n`
+1:0 - 1:1         block_quote_marker `>`
+1:2 - 1:3         text `]`
+3:0 - 3:7     link_reference_definition
+3:0 - 3:1       "["
+3:1 - 3:2       label: link_label `a`
+3:2 - 3:3       "]"
+3:3 - 3:4       ":"
+3:5 - 3:7       destination: link_destination `/u`
+
+==================
+A bracket in a code span ends no link
+==================
+[a `]` b]
+
+[a `]: /u
+---
+
+(document
+  (paragraph
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))
+    (text))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)))
+
+==================
+The first reference definition may appear before the label and be repeated
+==================
+[x]: /first
+[x]: /second
+
+[x]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (link
+      (text))))
+
+==================
+An absent definition leaves the internal emphasis intact
+==================
+[a *b*][k]
+
+[q]: /u
+---
+
+(document
+  (paragraph
+    (text)
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter))
+    (text))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)))
+
+==================
+Trailing punctuation and unmatched parentheses stay outside extended links
+==================
+https://example.org/a(b)). www.example.org! a+b@example.org
+---
+
+(document
+  (paragraph
+    (extended_autolink
+      (uri))
+    (text)
+    (extended_autolink
+      (uri))
+    (text)
+    (extended_autolink
+      (email_address))))
+
+==================
+Line endings are whitespace in labels and remain inside titles
+==================
+[heading
+  one]: /a "top
+bottom"
+
+[Heading One] [next](/b
+'other')
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination)
+    title: (link_title))
+  (paragraph
+    (link
+      (text))
+    (text)
+    (link
+      (text)
+      destination: (link_destination)
+      title: (link_title))))
+
+==================
+Extended autolinks retain escapes, schemes and XMPP resource boundaries
+:cst
+==================
+<a\+@site.org> mailto:x@site.org. xmpp:y@site.org/chat xmpp:z@a.org/msg@remote.net
+---
+0:0  - 0:82   document
+0:0  - 0:82     paragraph
+0:0  - 0:2        text `<a`
+0:2  - 0:4        backslash_escape `\\+`
+0:4  - 0:15       text `@site.org> `
+0:15 - 0:32       extended_autolink
+0:15 - 0:32         uri `mailto:x@site.org`
+0:32 - 0:34       text `. `
+0:34 - 0:54       extended_autolink
+0:34 - 0:54         uri `xmpp:y@site.org/chat`
+0:54 - 0:55       text ` `
+0:55 - 0:82       extended_autolink
+0:55 - 0:82         uri `xmpp:z@a.org/msg@remote.net`
+
+==================
+A second slash ends the XMPP resource
+:cst
+==================
+xmpp:a@b.c/d/e
+---
+0:0  - 0:14   document
+0:0  - 0:14     paragraph
+0:0  - 0:12       extended_autolink
+0:0  - 0:12         uri `xmpp:a@b.c/d`
+0:12 - 0:14       text `/e`
+
+==================
+A trailing underscore invalidates a bare address
+==================
+name@domain.org_ mailto:name@domain.org
+---
+
+(document
+  (paragraph
+    (text)
+    (extended_autolink
+      (uri))))
+
+==================
+A heading interrupts a possible definition
+==================
+[one
+# two]: /here
+
+[one # two]
+---
+
+(document
+  (paragraph
+    (text))
+  (atx_heading
+    opening: (atx_marker)
+    (text))
+  (paragraph
+    (text)))
+
+==================
+A definition inside a quote keeps continuation markers outside its label and title
+==================
+> [one
+> two]:
+> /here
+> "first
+> second"
+
+[one two]
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (link_reference_definition
+      label: (link_label)
+      (block_quote_marker)
+      label: (link_label)
+      (block_quote_marker)
+      destination: (link_destination)
+      (block_quote_marker)
+      title: (link_title)
+      (block_quote_marker)
+      title: (link_title)))
+  (paragraph
+    (link
+      (text))))
+
+==================
+Quoted link targets and HTML tags own only their source text
+==================
+> [x](/go
+> "title") <a
+> id='x'>
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (link
+        (text)
+        destination: (link_destination)
+        (block_quote_marker)
+        title: (link_title))
+      (text)
+      (inline_html)
+      (block_quote_marker)
+      (inline_html))))

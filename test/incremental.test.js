@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createParser } from "./support/parser.js";
+
+function snapshot(node) {
+  return [
+    node.type,
+    node.isNamed,
+    node.isMissing,
+    node.startIndex,
+    node.endIndex,
+    node.startPosition,
+    node.endPosition,
+    node.children.map((child, index) => [
+      node.fieldNameForChild(index),
+      snapshot(child),
+    ]),
+  ];
+}
+
+function point(source, index) {
+  const lines = source.slice(0, index).split("\n");
+  return { row: lines.length - 1, column: lines.at(-1).length };
+}
+
+function applyEdit(parser, tree, source, at, oldText, newText) {
+  assert.equal(source.slice(at, at + oldText.length), oldText);
+  const next =
+    source.slice(0, at) + newText + source.slice(at + oldText.length);
+  tree.edit({
+    startIndex: at,
+    oldEndIndex: at + oldText.length,
+    newEndIndex: at + newText.length,
+    startPosition: point(source, at),
+    oldEndPosition: point(source, at + oldText.length),
+    newEndPosition: point(next, at + newText.length),
+  });
+  const edited = parser.parse(next, tree);
+  const fresh = createParser().parse(next);
+  assert.equal(edited.rootNode.hasError, false, next);
+  assert.equal(fresh.rootNode.hasError, false, next);
+  assert.deepEqual(snapshot(edited.rootNode), snapshot(fresh.rootNode), next);
+  return { source: next, tree: edited };
+}
+
+function checkEdit(before, at, removed, inserted) {
+  const parser = createParser();
+  const initial = parser.parse(before);
+  assert.equal(initial.rootNode.hasError, false);
+  const { source, tree } = applyEdit(
+    parser,
+    initial,
+    before,
+    at,
+    removed,
+    inserted,
+  );
+  applyEdit(parser, tree, source, at, inserted, removed);
+}
+
+for (const [name, source, at, removed, inserted] of [
+  ["Split a paragraph between multibyte characters", "あい", 1, "", "\n\n"],
+  ["Separate Setext underline into a thematic break", "a\n---", 2, "", "\n"],
+  ["Make a quote continuation lazy", "> *a\n> b*", 5, "> ", ""],
+  ["Split emphasis across two block quotes", "> *a\n> b*", 5, "", "\n"],
+  ["Add a definition after a shortcut reference", "[a]", 3, "", "\n\n[a]: /u"],
+  ["Indent a definition into a code block", "[a]\n\n[a]: /u", 5, "", "    "],
+  ["Rename a definition before its use", "[a]: /u\n\n[a]", 1, "a", "b"],
+  ["Rename a definition after its use", "[a]\n\n[a]: /u", 6, "a", "b"],
+  ["Close a fence before a heading", "~~~\nx\n# z", 6, "", "~~~\n"],
+  ["Turn a paragraph into a two-column table", "a | b\n--- |", 11, "", " ---"],
+  ["Nest the second list item", "- one\n- two", 6, "", "  "],
+  [
+    "Continue an item across a quoted blank line",
+    "> - a \n>\n> b",
+    11,
+    "",
+    "  ",
+  ],
+  ["End a list after a padded heading", "- # a # \t\n\n- b", 11, "- ", ""],
+  ["Complete emphasis", "*abc", 4, "", "*"],
+  ["Close a span containing emphasis", "`*abc*", 6, "", "`"],
+  ["Escape a table pipe", "a|b\n-|---\nx|y|z", 11, "", "\\"],
+  ["Rename a full reference label", "[a *b*][k]\n\n[k]: /u", 13, "k", "q"],
+  [
+    "Change a quoted multiline definition",
+    "> [one\n> two]: /url\n\n[one two]",
+    9,
+    "two",
+    "new",
+  ],
+  ["Turn a link into an image", "[a](u)", 0, "", "!"],
+  ["Uncheck a task", "- [x] one", 3, "x", " "],
+  ["Start a task on a quoted continuation", "> -\n>   x", 8, "", "[x] "],
+  ["Turn a task into a Setext heading", "- [ ] a", 7, "", "\n  ---"],
+  [
+    "Move the task body to another line",
+    "- [x] [a]: /u\n\n[a]",
+    5,
+    " ",
+    "\n  ",
+  ],
+  ["Join a definition to a table", "[a]: /u\n\nb|c\n-|-\n\n[a]", 8, "\n", ""],
+  ["Close an outer link around a bare URL", "[ http://a.b ]", 14, "", "(u)"],
+  ["Invalidate a nested link", "[a [b](c) [d] e](f)", 8, ")", ""],
+  ["Join the last two XMPP resource parts", "xmpp:a@b.c/d/e", 12, "/", "@"],
+  ["Change domain letters to a symbol", "https://例え.テスト", 8, "例え", "😀"],
+  [
+    "Start a second code span after an unmatched run",
+    "`a ``b`` ``c",
+    12,
+    "",
+    "``",
+  ],
+  [
+    "Extend a closing fence beyond 255 marks",
+    `${"~".repeat(256)}\na\n${"~".repeat(255)}\nb`,
+    259,
+    "",
+    "~",
+  ],
+]) {
+  test(`${name} and undo the edit`, () =>
+    checkEdit(source, at, removed, inserted));
+}
+
+test("Fence, table and terminal definition edits preserve the untouched heading", () => {
+  const parser = createParser();
+  let source = "# Title\n\nlead\n\n[x]\n\na|b\n-|-\n1|2\n\n[x]: /u\n";
+  let tree = parser.parse(source);
+  assert.equal(tree.rootNode.hasError, false);
+  const headingLeaves = tree.rootNode.namedChildren[0].namedChildren.map(
+    (n) => n.id,
+  );
+  assert.equal(headingLeaves.length, 2);
+  for (const { before, after, links, tables } of [
+    { before: "a|b", after: "~~~\na|b", links: 0, tables: 0 },
+    { before: "1|2", after: "1|2\n~~~", links: 1, tables: 0 },
+    { before: "~~~\na|b", after: "a|b", links: 0, tables: 1 },
+    { before: "1|2\n~~~", after: "1|2", links: 1, tables: 1 },
+    { before: "-|-", after: "-|", links: 1, tables: 0 },
+    { before: "[x]:", after: "[z]:", links: 0, tables: 0 },
+    { before: "-|", after: "-|-", links: 0, tables: 1 },
+    { before: "[z]:", after: "[x]:", links: 1, tables: 1 },
+  ]) {
+    const at = source.indexOf(before);
+    assert.ok(at >= 0);
+    ({ source, tree } = applyEdit(parser, tree, source, at, before, after));
+    const root = tree.rootNode;
+    assert.deepEqual(
+      root.namedChildren[0].namedChildren.map((n) => n.id),
+      headingLeaves,
+      source,
+    );
+    assert.equal(root.descendantsOfType("link").length, links, source);
+    assert.equal(root.descendantsOfType("table").length, tables, source);
+  }
+});
+
+for (const { name, source, at, removed, inserted } of [
+  {
+    name: "Widening a delimiter row",
+    source: "a\nb\n\n# c\n\n# d",
+    at: 2,
+    removed: "b",
+    inserted: "-|-",
+  },
+  {
+    name: "Lengthening a fence",
+    source: "~~~\na\n~~~\n\n# b\n\n# c",
+    at: 0,
+    removed: "~~~\na\n~~~",
+    inserted: "~~~~\na\n~~~~",
+  },
+  {
+    name: "Quoting the text of an item",
+    source: "- a\n\n# b\n\n# c",
+    at: 2,
+    removed: "",
+    inserted: "> ",
+  },
+  {
+    name: "Typing at the end of a heading",
+    source: "# aa\n# bb\n# cc\n# dd\n",
+    at: 9,
+    removed: "",
+    inserted: "b",
+  },
+  {
+    name: "Typing at the end of a row",
+    source: "aa|bb\n--|--\ncc|dd\nee|ff",
+    at: 17,
+    removed: "",
+    inserted: "d",
+  },
+  {
+    name: "Typing in a nested item",
+    source: "- aa\n  - bb\n  - cc\n- dd",
+    at: 11,
+    removed: "",
+    inserted: "b",
+  },
+  {
+    name: "Typing in a task before any link",
+    source: "- [ ] aa\n- [ ] bb\n- [ ] cc",
+    at: 8,
+    removed: "",
+    inserted: "a",
+  },
+  {
+    name: "Adding an item",
+    source: "- aa\n- bb\n- cc\n- dd",
+    at: 4,
+    removed: "",
+    inserted: "\n- a",
+  },
+]) {
+  test(`${name} reuses the last text`, () => {
+    const parser = createParser();
+    const initial = parser.parse(source);
+    const lastText = (tree) =>
+      tree.rootNode.descendantsOfType("text").at(-1).id;
+    const expected = lastText(initial);
+    const { tree } = applyEdit(parser, initial, source, at, removed, inserted);
+    assert.equal(lastText(tree), expected);
+  });
+}
+
+for (const { name, source, at, removed, inserted } of [
+  {
+    name: "Removing quotes beyond the scanner capacity",
+    source: `> a\n\n${">".repeat(1200)}b\n\n*c*`,
+    at: 5,
+    removed: ">".repeat(1200),
+    inserted: ">",
+  },
+  {
+    name: "Completing a surrogate pair",
+    source: "a\ud83d\n\n*b*",
+    at: 2,
+    removed: "",
+    inserted: "\ude00",
+  },
+]) {
+  test(`${name} repairs the tree`, () => {
+    const parser = createParser();
+    const tree = parser.parse(source);
+    assert.equal(tree.rootNode.hasError, true);
+    applyEdit(parser, tree, source, at, removed, inserted);
+  });
+}
