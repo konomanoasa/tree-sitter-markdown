@@ -25,6 +25,7 @@ npm test
 
 [GitHub Flavored Markdown Spec 0.29-gfm](https://github.github.com/gfm/)
 
-## License
+## Licenses
 
-[MIT](LICENSE)
+- [MIT](LICENSE)
+- [Unicode License V3](LICENSE-UNICODE) (Unicode data)
