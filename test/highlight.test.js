@@ -72,6 +72,79 @@ test("Only syntax delimiters capture stars outside literal code", () => {
   ]);
 });
 
+test("Only an image marker gets special punctuation before a bracket", () => {
+  const tree = createParser().parse("![a](u) \\![b](v) ![c] `![d](w)`");
+  assert.deepEqual(captures(tree), [
+    ["!", "punctuation.special"],
+    ["[", "punctuation.bracket"],
+    ["a", "markup.link.label"],
+    ["]", "punctuation.bracket"],
+    ["(", "punctuation.bracket"],
+    ["u", "markup.link.url"],
+    [")", "punctuation.bracket"],
+    ["\\!", "string.escape"],
+    ["[", "punctuation.bracket"],
+    ["b", "markup.link.label"],
+    ["]", "punctuation.bracket"],
+    ["(", "punctuation.bracket"],
+    ["v", "markup.link.url"],
+    [")", "punctuation.bracket"],
+    ["`", "punctuation.delimiter"],
+    ["![d](w)", "markup.raw"],
+    ["`", "punctuation.delimiter"],
+  ]);
+});
+
+test("Both footnote labels and their markers are distinct from literal text", () => {
+  const tree = createParser().parse("a[^n] [^x]\n\n[^N]: note");
+  assert.deepEqual(captures(tree), [
+    ["[", "punctuation.bracket"],
+    ["^", "character.special"],
+    ["n", "label"],
+    ["]", "punctuation.bracket"],
+    ["[", "punctuation.bracket"],
+    ["^", "character.special"],
+    ["N", "label"],
+    ["]", "punctuation.bracket"],
+    [":", "punctuation.delimiter"],
+  ]);
+});
+
+test("An alert marker differs from the image marker in its body", () => {
+  const tree = createParser().parse("> [!NOTE]\n> ![](u)");
+  assert.deepEqual(captures(tree), [
+    [">", "markup.quote"],
+    ["[", "punctuation.bracket"],
+    ["!", "punctuation.delimiter"],
+    ["NOTE", "keyword"],
+    ["]", "punctuation.bracket"],
+    [">", "markup.quote"],
+    ["!", "punctuation.special"],
+    ["[", "punctuation.bracket"],
+    ["]", "punctuation.bracket"],
+    ["(", "punctuation.bracket"],
+    ["u", "markup.link.url"],
+    [")", "punctuation.bracket"],
+  ]);
+});
+
+test("Math treats escaped dollars and embedded markup as literal content", () => {
+  const tree = createParser().parse(
+    "$x\\$y$ $`$q$`$\n\n$$\n*a* [^n]\n$$\n\n[^n]",
+  );
+  assert.deepEqual(captures(tree), [
+    ["$", "punctuation.delimiter"],
+    ["x\\$y", "markup.math"],
+    ["$", "punctuation.delimiter"],
+    ["$`", "punctuation.delimiter"],
+    ["$q$", "markup.math"],
+    ["`$", "punctuation.delimiter"],
+    ["$$", "punctuation.delimiter"],
+    ["*a* [^n]", "markup.math"],
+    ["$$", "punctuation.delimiter"],
+  ]);
+});
+
 test("Toggling a task changes the checkbox capture after an edit", () => {
   const parser = createParser();
   const tree = parser.parse("- [ ] ~~old~~");

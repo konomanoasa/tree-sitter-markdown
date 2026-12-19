@@ -11,6 +11,11 @@
 
 (block_quote_marker) @markup.quote
 
+(alert_type) @keyword
+
+(alert
+  "!" @punctuation.delimiter)
+
 (list_marker) @markup.list
 
 (task_checked) @markup.list.checked
@@ -37,6 +42,8 @@
 
 (info_string) @label
 
+(math_text) @markup.math
+
 [
   (inline_html)
   (html_text)
@@ -62,9 +69,15 @@
 
 (character_reference) @character.special
 
+(image
+  "!" @punctuation.special)
+
+(footnote_label) @label
+
+"^" @character.special
+
 [
   "["
-  "!["
   "]"
   "("
   ")"
@@ -78,6 +91,7 @@
   (strikethrough_delimiter)
   (code_span_delimiter)
   (code_fence)
+  (math_delimiter)
   (thematic_break)
   (table_alignment)
   ":"

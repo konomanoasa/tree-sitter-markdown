@@ -85,7 +85,8 @@ static void test_nul_before_line_end(void) {
 }
 
 static void test_failed_allocation_preserves_state(void) {
-  const char *source = "[*a*][b] and **more**\n`a ``b`` user@b.c\n\n[b]: /u";
+  const char *source =
+    "[*a*][b] and **more**\n`a ``b`` user@b.c [^n] $x$\n\n[b]: /u\n[^n]: note";
   const bool valid[INVALID + 1] = {[PARAGRAPH] = true};
   Scanner scanner = {0};
   unsigned total = 0;

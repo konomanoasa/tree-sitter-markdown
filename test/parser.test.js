@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createParser } from "./support/parser.js";
 
 const emphasisCount = 512;
+const strongDepth = 200;
 const lineCount = 512;
 const entityCount = 1024;
 const quoteDepth = 200;
@@ -22,6 +23,12 @@ for (const { name, source, type, count } of [
     source: "*a* ".repeat(emphasisCount),
     type: "emphasis",
     count: emphasisCount,
+  },
+  {
+    name: "Strong emphasis nested 200 deep around one word keeps every delimiter",
+    source: `${"**".repeat(strongDepth)}x${"**".repeat(strongDepth)}`,
+    type: "strong_emphasis",
+    count: strongDepth,
   },
   {
     name: "Only internal newlines become soft line breaks",
@@ -126,6 +133,24 @@ for (const { name, source, type, count } of [
     source: `*${"[a](u) ".repeat(spanningCount)}b*`,
     type: "emphasis",
     count: 1,
+  },
+  {
+    name: "Repeated math expressions stay intact across scanner queues",
+    source: "$x*y*$ ".repeat(spanningCount),
+    type: "inline_math",
+    count: spanningCount,
+  },
+  {
+    name: "Adjacent footnotes resolve across scanner queues",
+    source: `${"[^a]".repeat(spanningCount)}\n\n[^a]: b`,
+    type: "footnote_reference",
+    count: spanningCount,
+  },
+  {
+    name: "A link holds more image markers than one scan can queue",
+    source: `[${"![a](u) ".repeat(spanningCount)}](v)`,
+    type: "!",
+    count: spanningCount,
   },
   {
     name: "An unmatched run does not hide code spans beyond one scanner queue",

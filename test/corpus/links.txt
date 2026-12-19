@@ -174,18 +174,54 @@ An image description can contain a link
       destination: (link_destination))))
 
 ==================
-An image inside a link keeps its angle enclosed destination
+An image inside a link separates its marker, brackets and angle enclosed destination
+:cst
 ==================
 [![a](<image file>)](/page)
 ---
+0:0  - 0:27   document
+0:0  - 0:27     paragraph
+0:0  - 0:27       link
+0:0  - 0:1          "["
+0:1  - 0:19         image
+0:1  - 0:2            "!"
+0:2  - 0:3            "["
+0:3  - 0:4            text `a`
+0:4  - 0:5            "]"
+0:5  - 0:6            "("
+0:6  - 0:7            "<"
+0:7  - 0:17           destination: link_destination `image file`
+0:17 - 0:18           ">"
+0:18 - 0:19           ")"
+0:19 - 0:20         "]"
+0:20 - 0:21         "("
+0:21 - 0:26         destination: link_destination `/page`
+0:26 - 0:27         ")"
 
-(document
-  (paragraph
-    (link
-      (image
-        (text)
-        destination: (link_destination))
-      destination: (link_destination))))
+==================
+Only the resolved reference image has a marker before its empty description
+:cst
+==================
+![a] ![][b]
+
+[b]: /u
+---
+0:0  - 2:7    document
+0:0  - 0:11     paragraph
+0:0  - 0:5        text `![a] `
+0:5  - 0:11       image
+0:5  - 0:6          "!"
+0:6  - 0:7          "["
+0:7  - 0:8          "]"
+0:8  - 0:9          "["
+0:9  - 0:10         label: link_label `b`
+0:10 - 0:11         "]"
+2:0  - 2:7      link_reference_definition
+2:0  - 2:1        "["
+2:1  - 2:2        label: link_label `b`
+2:2  - 2:3        "]"
+2:3  - 2:4        ":"
+2:5  - 2:7        destination: link_destination `/u`
 
 ==================
 Unicode case folding and space normalization select the reference label

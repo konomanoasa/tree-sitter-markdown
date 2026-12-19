@@ -62,11 +62,31 @@ for (const [name, source, at, removed, inserted] of [
   ["Split a paragraph between multibyte characters", "あい", 1, "", "\n\n"],
   ["Separate Setext underline into a thematic break", "a\n---", 2, "", "\n"],
   ["Make a quote continuation lazy", "> *a\n> b*", 5, "> ", ""],
+  [
+    "Turn an alert into an ordinary quote",
+    "> [!TIP]\n> body",
+    4,
+    "TIP",
+    "other",
+  ],
+  ["Complete an alert with a quoted body", "> [!NOTE]\na", 10, "", "> "],
+  ["Nest the first line of an alert", "> [!TIP]\n> x", 0, "", "> "],
   ["Split emphasis across two block quotes", "> *a\n> b*", 5, "", "\n"],
   ["Add a definition after a shortcut reference", "[a]", 3, "", "\n\n[a]: /u"],
   ["Indent a definition into a code block", "[a]\n\n[a]: /u", 5, "", "    "],
   ["Rename a definition before its use", "[a]: /u\n\n[a]", 1, "a", "b"],
   ["Rename a definition after its use", "[a]\n\n[a]: /u", 6, "a", "b"],
+  ["Resolve a footnote in an earlier paragraph", "a[^n]", 5, "", "\n\n[^n]: b"],
+  ["Rename a footnote before its use", "[^n]: a\n\nb[^n]", 2, "n", "b"],
+  ["Remove a footnote after its use", "[^a]\n\n[^a]: b", 6, "[^a]: b", ""],
+  [
+    "Give a footnote reference an explicit target",
+    "[^x]\n\n[^x]: b",
+    4,
+    "",
+    "(u)",
+  ],
+  ["Continue a footnote after a hard break", "[^x]: a\nb", 7, "", "  "],
   ["Close a fence before a heading", "~~~\nx\n# z", 6, "", "~~~\n"],
   ["Turn a paragraph into a two-column table", "a | b\n--- |", 11, "", " ---"],
   ["Nest the second list item", "- one\n- two", 6, "", "  "],
@@ -79,6 +99,11 @@ for (const [name, source, at, removed, inserted] of [
   ],
   ["End a list after a padded heading", "- # a # \t\n\n- b", 11, "- ", ""],
   ["Complete emphasis", "*abc", 4, "", "*"],
+  ["Close an inline expression around emphasis", "$*x*", 4, "", "$"],
+  ["Make math into a code span", "$`x`$", 0, "$", ""],
+  ["Extend display math over a heading", "$$\n# x\n\na", 7, "", "$$\n"],
+  ["Open display math inside a quote", "> $$\n> x\n> $", 12, "", "$"],
+  ["Turn display math into indented code", "$$x$$", 0, "", "    "],
   ["Close a span containing emphasis", "`*abc*", 6, "", "`"],
   ["Escape a table pipe", "a|b\n-|---\nx|y|z", 11, "", "\\"],
   ["Rename a full reference label", "[a *b*][k]\n\n[k]: /u", 13, "k", "q"],
@@ -90,6 +115,14 @@ for (const [name, source, at, removed, inserted] of [
     "new",
   ],
   ["Turn a link into an image", "[a](u)", 0, "", "!"],
+  ["Separate an image marker from its bracket", "![a](u)", 1, "", " "],
+  [
+    "Resolve a shortcut image by adding its definition",
+    "![a]",
+    4,
+    "",
+    "\n\n[a]: /u",
+  ],
   ["Uncheck a task", "- [x] one", 3, "x", " "],
   ["Start a task on a quoted continuation", "> -\n>   x", 8, "", "[x] "],
   ["Turn a task into a Setext heading", "- [ ] a", 7, "", "\n  ---"],
@@ -123,6 +156,35 @@ for (const [name, source, at, removed, inserted] of [
   test(`${name} and undo the edit`, () =>
     checkEdit(source, at, removed, inserted));
 }
+
+test("Editing an alert, math and a footnote updates both an image and a table", () => {
+  const parser = createParser();
+  const initial =
+    "> [!TIP]\n> ![see [^n] $x$](u)\n\nA|B\n-|-\n[^n]|`[^n]`\n\n[^n]: $x^2$\n";
+  let source = initial;
+  let tree = parser.parse(source);
+  assert.equal(tree.rootNode.hasError, false);
+  for (const { before, after, alerts, notes, math } of [
+    { before: "[^n]:", after: "[^other]:", alerts: 1, notes: 0, math: 2 },
+    { before: "> [!TIP]", after: "[!TIP]", alerts: 0, notes: 0, math: 2 },
+    { before: "$x$", after: "$x", alerts: 0, notes: 0, math: 1 },
+    { before: "$x]", after: "$x$]", alerts: 0, notes: 0, math: 2 },
+    { before: "[!TIP]", after: "> [!TIP]", alerts: 1, notes: 0, math: 2 },
+    { before: "[^other]:", after: "[^n]:", alerts: 1, notes: 2, math: 2 },
+  ]) {
+    const at = source.indexOf(before);
+    assert.ok(at >= 0);
+    ({ source, tree } = applyEdit(parser, tree, source, at, before, after));
+    const root = tree.rootNode;
+    assert.equal(root.descendantsOfType("alert").length, alerts);
+    assert.equal(root.descendantsOfType("footnote_reference").length, notes);
+    assert.equal(root.descendantsOfType("inline_math").length, math);
+    assert.equal(root.descendantsOfType("image").length, 1);
+    assert.equal(root.descendantsOfType("table").length, 1);
+    assert.equal(root.descendantsOfType("code_text")[0].text, "[^n]");
+  }
+  assert.equal(source, initial);
+});
 
 test("Fence, table and terminal definition edits preserve the untouched heading", () => {
   const parser = createParser();

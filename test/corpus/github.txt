@@ -1,0 +1,444 @@
+==================
+A forward footnote and its definition preserve each symbol and label
+:cst
+==================
+a[^N]
+[^n]: /u
+---
+0:0 - 1:8   document
+0:0 - 0:5     paragraph
+0:0 - 0:1       text `a`
+0:1 - 0:5       footnote_reference
+0:1 - 0:2         "["
+0:2 - 0:3         "^"
+0:3 - 0:4         label: footnote_label `N`
+0:4 - 0:5         "]"
+1:0 - 1:8     footnote_definition
+1:0 - 1:1       "["
+1:1 - 1:2       "^"
+1:2 - 1:3       label: footnote_label `n`
+1:3 - 1:4       "]"
+1:4 - 1:5       ":"
+1:6 - 1:8       paragraph
+1:6 - 1:8         text `/u`
+
+==================
+Explicit destinations, escaped brackets and code take priority over footnotes
+==================
+[^n](u) ![^n](v) \[^n] `[^n]` ![^n] [^missing]
+
+[^n]: here
+---
+(document
+  (paragraph
+    (link
+      (text)
+      destination: (link_destination))
+    (text)
+    (image
+      (text)
+      destination: (link_destination))
+    (text)
+    (backslash_escape)
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))
+    (text))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text))))
+
+==================
+Repeated definitions and adjacent references stay in source order
+==================
+[^n]: *one*
+    two
+[^N]: three
+[^n][^N]
+---
+(document
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (emphasis
+        (emphasis_delimiter)
+        (text)
+        (emphasis_delimiter))
+      (soft_line_break)
+      (text)))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)))
+  (paragraph
+    (footnote_reference
+      label: (footnote_label))
+    (footnote_reference
+      label: (footnote_label))))
+
+==================
+A link destination on the following line does not define a footnote
+==================
+[^a]:
+/u
+
+[^a] [^b] [^] [^a b]
+
+    [^b]: code
+---
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (link
+      (text))
+    (text))
+  (indented_code_block
+    (code_text)))
+
+==================
+An indented footnote line after a link reference definition defines a link label
+==================
+[a]: /u
+    [^b]: c
+
+[^b]
+---
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (link
+      (text))))
+
+==================
+A footnote definition line is not a table header but a table may follow it
+==================
+[^a]: b|c
+-|-
+
+[^b]: c|d
+-|-|-
+-|-|-
+
+[^a] [^b]
+---
+(document
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)))
+  (paragraph
+    (text))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)
+      (table_alignment)
+      (table_alignment)))
+  (paragraph
+    (footnote_reference
+      label: (footnote_label))
+    (text)
+    (footnote_reference
+      label: (footnote_label))))
+
+==================
+A footnote and a link with overlapping labels resolve independently
+==================
+[^a] ![^a] [ ^a ] [^a　b]
+
+[^a]: note
+[ ^a ]: /image
+[^a　b]: not a footnote
+---
+(document
+  (paragraph
+    (footnote_reference
+      label: (footnote_label))
+    (text)
+    (image
+      (text))
+    (text)
+    (link
+      (text))
+    (text))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (paragraph
+    (text)))
+
+==================
+An alert owns its exact type and the quoted body
+:cst
+==================
+> [!Note]
+> ok
+
+> next
+---
+0:0 - 3:6   document
+0:0 - 1:4     alert
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 0:3       "["
+0:3 - 0:4       "!"
+0:4 - 0:8       type: alert_type `Note`
+0:8 - 0:9       "]"
+1:0 - 1:1       block_quote_marker `>`
+1:2 - 1:4       paragraph
+1:2 - 1:4         text `ok`
+3:0 - 3:6     block_quote
+3:0 - 3:1       block_quote_marker `>`
+3:2 - 3:6       paragraph
+3:2 - 3:6         text `next`
+
+==================
+An alert marker must be alone at the start and have a continuation
+==================
+> [!TIP] extra
+> [!NOTE]
+> text
+
+> [!UNKNOWN]
+> text
+
+> [!CAUTION]
+---
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (text)))
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (text)))
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text))))
+
+==================
+Quotes nested in lists and quotes cannot open alerts
+==================
+- > [!TIP]
+  > text
+
+> > [!WARNING]
+> > text
+---
+(document
+  (list
+    (list_item
+      (list_marker)
+      (block_quote
+        (block_quote_marker)
+        (paragraph
+          (text)
+          (soft_line_break)
+          (block_quote_marker)
+          (text)))))
+  (block_quote
+    (block_quote_marker)
+    (block_quote
+      (block_quote_marker)
+      (paragraph
+        (text)
+        (soft_line_break)
+        (block_quote_marker)
+        (block_quote_marker)
+        (text)))))
+
+==================
+Both inline math forms keep Markdown punctuation inside their body
+:cst
+==================
+$a*b*$ $`x_y`$
+---
+0:0  - 0:14   document
+0:0  - 0:14     paragraph
+0:0  - 0:6        inline_math
+0:0  - 0:1          opening: math_delimiter `$`
+0:1  - 0:5          math_text `a*b*`
+0:5  - 0:6          closing: math_delimiter `$`
+0:6  - 0:7        text ` `
+0:7  - 0:14       inline_math
+0:7  - 0:9          opening: math_delimiter `$\``
+0:9  - 0:12         math_text `x_y`
+0:12 - 0:14         closing: math_delimiter `\`$`
+
+==================
+Block math keeps quote markers and line contents separate
+:cst
+==================
+> $$
+> a_*b*
+> $$
+---
+0:0 - 2:4   document
+0:0 - 2:4     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 2:4       math_block
+0:2 - 0:4         opening: math_delimiter `$$`
+1:0 - 1:1         block_quote_marker `>`
+1:2 - 1:7         math_text `a_*b*`
+2:0 - 2:1         block_quote_marker `>`
+2:2 - 2:4         closing: math_delimiter `$$`
+
+==================
+Prices, invalid spacing and code do not open inline math
+==================
+$5 and $10
+\$x$ `$z$` $ x$ $x $
+$$x$$ and $$y$$
+---
+(document
+  (paragraph
+    (text)
+    (soft_line_break)
+    (backslash_escape)
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))
+    (text)
+    (soft_line_break)
+    (text)))
+
+==================
+Unclosed and empty math leave following blocks intact
+==================
+$$$$
+
+$$
+x
+
+# y
+---
+(document
+  (paragraph
+    (text))
+  (paragraph
+    (text)
+    (soft_line_break)
+    (text))
+  (atx_heading
+    opening: (atx_marker)
+    (text)))
+
+==================
+A lazy line opens block math only if the containers it continues close it
+==================
+> a
+$$
+b
+$$
+
+- c
+$$
+d
+$$
+
+> e
+$$
+> f
+> $$
+---
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)))
+  (math_block
+    opening: (math_delimiter)
+    (math_text)
+    closing: (math_delimiter))
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))))
+  (math_block
+    opening: (math_delimiter)
+    (math_text)
+    closing: (math_delimiter))
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)
+      (soft_line_break)
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (text)
+      (soft_line_break)
+      (block_quote_marker)
+      (text))))
+
+==================
+Single line display math interrupts a paragraph and leaves code fences intact
+==================
+p
+$$y$$
+after
+
+```math
+x_i
+```
+
+```mermaid
+graph TD
+```
+---
+(document
+  (paragraph
+    (text))
+  (math_block
+    opening: (math_delimiter)
+    (math_text)
+    closing: (math_delimiter))
+  (paragraph
+    (text))
+  (fenced_code_block
+    opening: (code_fence)
+    (info_string)
+    (code_text)
+    closing: (code_fence))
+  (fenced_code_block
+    opening: (code_fence)
+    (info_string)
+    (code_text)
+    closing: (code_fence)))

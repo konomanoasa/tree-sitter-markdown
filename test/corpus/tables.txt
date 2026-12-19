@@ -88,6 +88,47 @@ b|c
       (text))))
 
 ==================
+A table may start on a lazy or list-like line right after a definition
+==================
+[a]: /u
+2. b|c
+-|-
+
+> [a]: /u
+b|c
+> -|-
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment)
+      (table_alignment)))
+  (block_quote
+    (block_quote_marker)
+    (link_reference_definition
+      label: (link_label)
+      destination: (link_destination))
+    (table
+      (table_header
+        (table_cell
+          (text))
+        (table_cell
+          (text)))
+      (block_quote_marker)
+      (table_delimiter_row
+        (table_alignment)
+        (table_alignment)))))
+
+==================
 Backslashes in text and labels before a table follow paragraph rules
 ==================
 a\\|

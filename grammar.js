@@ -1,7 +1,16 @@
 const delimited = ($, open, close, delimiter) =>
   seq(alias(open, delimiter), repeat1($._inline), alias(close, delimiter));
 
+const line = ($, leaf) => seq($._code_line, $._line_prefix, optional(leaf));
+
 const part = ($, name, leaf) => choice(field(name, leaf), $._split);
+
+const math = ($, body) =>
+  seq(
+    field("opening", alias($._math_open, $.math_delimiter)),
+    body,
+    field("closing", alias($._math_close, $.math_delimiter)),
+  );
 
 const title = ($, open, opening, close = open, closing = opening) =>
   seq(
@@ -16,6 +25,8 @@ export default grammar({
   externals: ($) => [
     $._blank,
     $._quote,
+    $._alert,
+    $.alert_type,
     $._close_quote,
     $._continued_quote,
     $.block_quote_marker,
@@ -30,6 +41,10 @@ export default grammar({
     $._atx,
     $.atx_marker,
     $._fence,
+    $._display,
+    $._math_open,
+    $.math_text,
+    $._math_close,
     $.code_fence,
     $.info_string,
     $._code_line,
@@ -51,6 +66,10 @@ export default grammar({
     $._indented,
     $.code_text,
     $._definition,
+    $._footnote,
+    $._note_open,
+    $._caret,
+    $.footnote_label,
     $._open_label,
     $._close_label,
     $.link_label,
@@ -74,6 +93,7 @@ export default grammar({
     $._strike_close,
     $._em_open,
     $._em_close,
+    $._bang,
     $._image_open,
     $._target_open,
     $._target_close,
@@ -100,16 +120,30 @@ export default grammar({
         $.list,
         $.table,
         $.fenced_code_block,
+        $.math_block,
         $.html_block,
         $.paragraph,
         $.setext_heading,
         $.block_quote,
+        $.alert,
         $.thematic_break,
         $.indented_code_block,
         $.link_reference_definition,
+        $.footnote_definition,
       ),
     block_quote: ($) =>
       seq($._quote, $.block_quote_marker, repeat($._block), $._close_quote),
+    alert: ($) =>
+      seq(
+        $._alert,
+        $.block_quote_marker,
+        alias($._open_label, "["),
+        alias($._bang, "!"),
+        field("type", $.alert_type),
+        alias($._close_label, "]"),
+        repeat($._block),
+        $._close_quote,
+      ),
     _quote_line: ($) => seq($._continued_quote, $.block_quote_marker),
     atx_heading: ($) =>
       seq(
@@ -162,8 +196,7 @@ export default grammar({
       repeat1(choice(alias($._pipe, "|"), $.table_alignment, $._more)),
     table_row: ($) => repeat1($._table_part),
     _line_prefix: ($) => seq($._newline, repeat($.block_quote_marker)),
-    _code_continuation: ($) =>
-      seq($._code_line, $._line_prefix, optional($.code_text)),
+    _code_continuation: ($) => line($, $.code_text),
     fenced_code_block: ($) =>
       seq(
         $._fence,
@@ -175,13 +208,19 @@ export default grammar({
           seq($._closing, $._line_prefix, field("closing", $.code_fence)),
         ),
       ),
-    html_block: ($) =>
+    math_block: ($) =>
       seq(
-        $._html,
-        $.html_text,
-        repeat(seq($._code_line, $._line_prefix, optional($.html_text))),
-        $._end,
+        $._display,
+        math(
+          $,
+          choice(
+            $.math_text,
+            seq(repeat1(line($, $.math_text)), $._closing, $._line_prefix),
+          ),
+        ),
       ),
+    html_block: ($) =>
+      seq($._html, $.html_text, repeat(line($, $.html_text)), $._end),
     thematic_break: ($) => seq($._break, $._break_marker),
     paragraph: ($) => seq($._paragraph, repeat1($._inline), $._end),
     setext_heading: ($) =>
@@ -203,6 +242,16 @@ export default grammar({
         $._destination,
         optional(seq(repeat($._split), $._title)),
       ),
+    footnote_definition: ($) =>
+      seq($._footnote, $._note_label, alias($._colon, ":"), $.paragraph),
+    footnote_reference: ($) => $._note_label,
+    _note_label: ($) =>
+      seq(
+        alias($._note_open, "["),
+        alias($._caret, "^"),
+        field("label", $.footnote_label),
+        alias($._close_label, "]"),
+      ),
     _inline: ($) =>
       choice(
         $._split,
@@ -214,16 +263,19 @@ export default grammar({
         $.inline_html,
         $.autolink,
         $.code_span,
+        $.inline_math,
         $.emphasis,
         $.strong_emphasis,
         $.strikethrough,
         $.link,
         $.image,
+        $.footnote_reference,
         $.extended_autolink,
       ),
     _split: ($) => choice($.block_quote_marker, $._more),
     autolink: ($) =>
       seq(alias($._lt, "<"), choice($.uri, $.email_address), alias($._gt, ">")),
+    inline_math: ($) => math($, $.math_text),
     code_span: ($) =>
       seq(
         alias($._span_open, $.code_span_delimiter),
@@ -243,7 +295,12 @@ export default grammar({
       delimited($, $._em_open, $._em_close, $.emphasis_delimiter),
     link: ($) => seq(alias($._link_open, "["), repeat($._inline), $._link_end),
     image: ($) =>
-      seq(alias($._image_open, "!["), repeat($._inline), $._link_end),
+      seq(
+        alias($._bang, "!"),
+        alias($._image_open, "["),
+        repeat($._inline),
+        $._link_end,
+      ),
     _link_end: ($) =>
       seq(
         alias($._link_close, "]"),

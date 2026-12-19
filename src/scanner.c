@@ -36,7 +36,7 @@ typedef struct {
   uint32_t pos, column, remaining;
 } Position;
 
-enum { NORMAL, INDENT, BRIDGED, FENCED, RAW, FINISHED, ALIGN, DATA };
+enum { NORMAL, INDENT, BRIDGED, FENCED, MATH, RAW, FINISHED, ALIGN, DATA };
 
 typedef struct {
   uint32_t fence_length;
@@ -126,7 +126,9 @@ static int32_t fold(int32_t c) {
 }
 
 static Position
-prefix(Input *s, uint32_t start, const Context *ctx, Tokens *items, bool *lazy);
+margin_at(Input *s, uint32_t pos, const Context *ctx, Tokens *items);
+
+static bool unicode_space(int32_t c);
 
 static bool read_to(Input *s, uint32_t pos) {
   while (pos >= s->size) {
@@ -144,7 +146,7 @@ static bool read_to(Input *s, uint32_t pos) {
     s->data[start] = c >= 0xd800 && c <= 0xdfff ? -1 : c ? c : 0xfffd;
     s->lexer->advance(s->lexer, false);
     if (s->container && (start ? newline(s->data[start - 1]) : s->starts_line))
-      prefix(s, start, s->container, NULL, NULL);
+      margin_at(s, start, s->container, NULL);
   }
   return true;
 }
@@ -323,6 +325,29 @@ label_end(Input *s, uint32_t open, uint32_t end, bool cell, Context *ctx) {
   return 0;
 }
 
+static uint32_t note_end(Input *s, uint32_t pos, uint32_t end) {
+  if (at(s, pos) != '[' || pos + 1 >= end || at(s, pos + 1) != '^') return 0;
+  for (uint32_t i = pos + 2; i < end && i - pos <= MAX_LABEL_LENGTH + 1; i++) {
+    int32_t c = at(s, i);
+    if (c == ']') return i > pos + 2 ? i : 0;
+    if (unicode_space(c) || c == '\v' || c == '[' || c == '\\') break;
+  }
+  return 0;
+}
+
+static uint32_t note_definition(Input *s, uint32_t pos, uint32_t end) {
+  uint32_t close = note_end(s, pos, end);
+  if (!close || at(s, close + 1) != ':') return 0;
+  return spaces(s, close + 2) < end ? close : 0;
+}
+
+static void note_label(Tokens *items, uint32_t start, uint32_t close) {
+  push(items, NOTE_OPEN, start, start + 1);
+  push(items, CARET, start + 1, start + 2);
+  push(items, FOOTNOTE_LABEL, start + 2, close);
+  push(items, CLOSE_LABEL, close, close + 1);
+}
+
 static uint32_t destination_end(Input *s, uint32_t start, uint32_t end) {
   bool angled = at(s, start) == '<';
   unsigned depth = 0;
@@ -431,6 +456,12 @@ static void emit_target(
   emit_title(s, items, end, stop);
 }
 
+static void
+emit_definition(Input *s, Tokens *items, uint32_t colon, uint32_t finish) {
+  push(items, COLON, colon, colon + 1);
+  emit_target(s, items, colon + 1, whitespace(s, colon + 1, finish), finish);
+}
+
 typedef struct {
   uint32_t close, finish;
 } Definition;
@@ -513,6 +544,16 @@ static void put(Scanner *scanner, uint32_t value) {
   put_byte(scanner, (uint8_t)value);
 }
 
+// One byte holds the kind and whether a skip follows.
+typedef char kind_fits_in_byte[2 * INVALID + 1 <= UINT8_MAX ? 1 : -1];
+
+static void
+put_token(Scanner *scanner, Kind kind, uint32_t skip, uint32_t length) {
+  put_byte(scanner, (uint8_t)(2 * kind + (skip > 0)));
+  if (skip) put(scanner, skip);
+  put(scanner, length);
+}
+
 static uint32_t get(const uint8_t *bytes, unsigned *offset) {
   uint32_t value = 0;
   for (unsigned shift = 0; shift < 32; shift += 7) {
@@ -549,7 +590,7 @@ static void pack_matches(Scanner *scanner, const uint8_t *bits, uint32_t size) {
 typedef struct {
   Kind kind;
   uint32_t end, label;
-  bool cell;
+  bool cell, footnote;
 } Block;
 
 static Block boundary(Kind kind, uint32_t end) {
@@ -767,19 +808,6 @@ static Marker marker(Input *s, Position start) {
 }
 
 static bool
-starts_block(Input *s, uint32_t body, uint32_t end, bool in_paragraph) {
-  if (
-    at(s, body) == '>' || atx(s, body) || fence(s, body, end) || rule(s, body)
-  )
-    return true;
-  Marker m = marker(s, (Position){.pos = body});
-  if (m.type && (!in_paragraph || (m.first && spaces(s, m.end) < end)))
-    return true;
-  unsigned type = html_start(s, body, end);
-  return type && (!in_paragraph || type < 7);
-}
-
-static bool
 continuation(Input *s, Position *pos, uint8_t frame, Tokens *items) {
   if (frame) {
     unsigned width = frame & 31;
@@ -799,23 +827,30 @@ continuation(Input *s, Position *pos, uint8_t frame, Tokens *items) {
   return true;
 }
 
-static Position prefix(
+static uint32_t prefix(
   Input *s,
-  uint32_t start,
+  Position *pos,
   const Context *ctx,
-  Tokens *items,
-  bool *lazy
+  uint32_t depth,
+  Tokens *items
 ) {
-  Position pos = {.pos = start};
   uint32_t level = 0;
-  while (level < ctx->depth && continuation(s, &pos, ctx->levels[level], items))
+  while (level < depth && continuation(s, pos, ctx->levels[level], items))
     level++;
-  if (lazy) *lazy = level < ctx->depth;
-  return pos;
+  return level;
+}
+
+static Position
+margin_at(Input *s, uint32_t pos, const Context *ctx, Tokens *items) {
+  Position margin = {.pos = pos};
+  prefix(s, &margin, ctx, ctx->depth, items);
+  return margin;
 }
 
 typedef struct {
   Position margin, body;
+  // How many containers a line from line_after continues.
+  uint32_t depth;
   bool indented, lazy;
 } Line;
 
@@ -826,9 +861,71 @@ static Line line_from(Input *s, Position margin, bool lazy) {
 }
 
 static Line line_after(Input *s, uint32_t eol, const Context *ctx) {
-  bool lazy;
-  Position margin = prefix(s, next_line(s, eol), ctx, NULL, &lazy);
-  return line_from(s, margin, lazy);
+  Position margin = {.pos = next_line(s, eol)};
+  uint32_t depth = prefix(s, &margin, ctx, ctx->depth, NULL);
+  Line line = line_from(s, margin, depth < ctx->depth);
+  line.depth = depth;
+  return line;
+}
+
+static bool math_fence(Input *s, Line line, uint32_t end) {
+  uint32_t pos = line.body.pos;
+  return !line.indented && literal(s, pos, "$$") && spaces(s, pos + 2) == end;
+}
+
+// The block opens in the outermost depth containers, where it must also close.
+static bool display_math(
+  Input *s,
+  uint32_t pos,
+  uint32_t end,
+  const Context *ctx,
+  uint32_t depth
+) {
+  if (!literal(s, pos, "$$")) return false;
+  uint32_t start = pos + 2, last = trim(s, start, end);
+  if (start != last) {
+    if (at(s, start) == '$') return false;
+    for (uint32_t i = start; i + 1 < last; i++) {
+      if (at(s, i) == '\\' && punctuation(at(s, i + 1))) i++;
+      else if (literal(s, i, "$$"))
+        return i + 2 == last && spaces(s, start) < i;
+    }
+    return false;
+  }
+  bool content = false;
+  while (newline(at(s, end))) {
+    Position margin = {.pos = next_line(s, end)};
+    if (prefix(s, &margin, ctx, depth, NULL) < depth) break;
+    Line line = line_from(s, margin, false);
+    end = line_end(s, line.body.pos);
+    if (math_fence(s, line, end)) return content;
+    content |= spaces(s, line.body.pos) < end;
+  }
+  return false;
+}
+
+static bool starts_block(
+  Input *s,
+  uint32_t body,
+  uint32_t end,
+  bool in_paragraph,
+  const Context *ctx,
+  uint32_t depth
+) {
+  if (
+    at(s, body) == '>' ||
+    atx(s, body) ||
+    fence(s, body, end) ||
+    rule(s, body) ||
+    note_definition(s, body, end) ||
+    display_math(s, body, end, ctx, depth)
+  )
+    return true;
+  Marker m = marker(s, (Position){.pos = body});
+  if (m.type && (!in_paragraph || (m.first && spaces(s, m.end) < end)))
+    return true;
+  unsigned type = html_start(s, body, end);
+  return type && (!in_paragraph || type < 7);
 }
 
 static bool in_ranges(int32_t c, const int32_t ranges[][2], size_t count) {
@@ -1425,9 +1522,15 @@ static uint32_t find_addresses(
   return linked;
 }
 
+// A [^ opener can match a link definition and, in its second slot, a footnote.
+static uint32_t label_slots(Input *s, uint32_t pos) {
+  if (at(s, pos) != '[') return 0;
+  return at(s, pos + 1) == '^' ? 2 : 1;
+}
+
 static uint32_t ordinal(Input *s, Text *text, uint32_t pos) {
   for (; text->counted < pos; text->counted++)
-    text->ordinal += at(s, text->counted) == '[';
+    text->ordinal += label_slots(s, text->counted);
   return text->ordinal;
 }
 
@@ -1451,6 +1554,12 @@ static uint32_t close_bracket(Input *s, Tokens *items, Text *text, uint32_t i) {
   else {
     if (at(s, pos) == '[')
       label = label_end(s, pos, end, text->kind == CELL, text->ctx);
+    if (
+      label &&
+      note_end(s, pos, end) &&
+      referenced(text, ordinal(s, text, pos) + 1)
+    )
+      label = 0;
     if (label) finish = label + 1;
     full = label > pos + 1;
     if (
@@ -1468,6 +1577,10 @@ static uint32_t close_bracket(Input *s, Tokens *items, Text *text, uint32_t i) {
       return 0;
   }
   if (first) {
+    if (image) {
+      items->data[first - 1].kind = BANG;
+      first++;
+    }
     Pairing inner = {.next = first};
     pair_delimiters(s, items, &inner, &text->open);
     for (uint32_t k = first; k < items->size; k++) items->data[k].flags = 0;
@@ -1510,8 +1623,7 @@ static uint32_t break_line(
   if (start < stop) push(items, TEXT, start, stop);
   Kind kind = last < end ? HARD_LINE_BREAK : SOFT_LINE_BREAK;
   push(items, code ? NEWLINE : kind, last, next);
-  Position margin = prefix(s, next, text->ctx, items, NULL);
-  return spaces(s, margin.pos);
+  return spaces(s, margin_at(s, next, text->ctx, items).pos);
 }
 
 static uint32_t finish_leaf(Input *s, Tokens *items, Text *text) {
@@ -1550,6 +1662,41 @@ static bool overflows(const Tokens *items) {
   return size >= QUEUE_SIZE;
 }
 
+static uint32_t inline_math_end(Input *s, uint32_t start, uint32_t limit) {
+  bool ticks = at(s, start) == '`';
+  uint32_t body = start + ticks;
+  if (body >= limit || (!ticks && unicode_space(at(s, body)))) return 0;
+  for (uint32_t i = body; i < limit; i++) {
+    int32_t c = at(s, i);
+    if (line_stop(c)) break;
+    if (c == '\\' && punctuation(at(s, i + 1))) {
+      i++;
+      continue;
+    }
+    if (ticks) {
+      if (c != '`') continue;
+      if (i + 1 >= limit || at(s, i + 1) != '$') break;
+      return spaces(s, body) < i ? i + 2 : 0;
+    }
+    if (c != '$') continue;
+    if (
+      i == body ||
+      unicode_space(at(s, i - 1)) ||
+      (i + 1 < limit && (digit(at(s, i + 1)) || at(s, i + 1) == '$'))
+    )
+      break;
+    return i + 1;
+  }
+  return 0;
+}
+
+static void
+push_math(Tokens *items, uint32_t start, uint32_t end, uint32_t width) {
+  push(items, MATH_OPEN, start, start + width);
+  push(items, MATH_TEXT, start + width, end - width);
+  push(items, MATH_CLOSE, end - width, end);
+}
+
 static Token construct_at(Input *s, uint32_t i, Text *text) {
   const uint32_t limit = text->limit;
   Token t = {.kind = BLANK, .start = i, .end = i + 1};
@@ -1566,6 +1713,15 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
   }
   int32_t c = at(s, i);
   switch (c) {
+    case '$': {
+      t.end = run(s, i);
+      if (t.end != i + 1) break;
+      uint32_t end = inline_math_end(s, t.end, limit);
+      if (!end) break;
+      t.kind = MATH_OPEN;
+      t.end = end;
+      break;
+    }
     case '`':
       t.end = run(s, i);
       text->closing = closing_ticks(s, i, t.end, text);
@@ -1609,11 +1765,24 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
       break;
     }
     case '!':
-    case '[':
+    case '[': {
       if (c == '!' && at(s, i + 1) != '[') break;
+      uint32_t close = note_end(s, i, limit);
+      if (
+        close &&
+        referenced(text, ordinal(s, text, i) + 1) &&
+        !(close + 1 < limit &&
+          at(s, close + 1) == '(' &&
+          target_end(s, close + 2, limit))
+      ) {
+        t.kind = NOTE_OPEN;
+        t.end = close + 1;
+        break;
+      }
       t.end += c == '!';
       t.kind = TEXT;
       break;
+    }
     case 'h':
     case 'H':
     case 'w': {
@@ -1632,6 +1801,14 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
 
 static void add(Input *s, Tokens *items, Token t, Text *text) {
   uint32_t first = items->size;
+  if (t.kind == MATH_OPEN) {
+    push_math(items, t.start, t.end, at(s, t.start + 1) == '`' ? 2 : 1);
+    return;
+  }
+  if (t.kind == NOTE_OPEN) {
+    note_label(items, t.start, t.end - 1);
+    return;
+  }
   if (t.kind == URI || t.kind == EMAIL_ADDRESS) {
     text->last_link = t.end;
     push(items, LT, t.start, t.start + 1);
@@ -1640,7 +1817,7 @@ static void add(Input *s, Tokens *items, Token t, Text *text) {
     return;
   }
   if (t.kind == INLINE_HTML) emit_parts(s, items, t.kind, t.start, t.end);
-  else if (t.flags)
+  else if (t.kind == TEXT)
     for (uint32_t i = t.start; i < t.end; i++) push(items, TEXT, i, i + 1);
   else push(items, t.kind, t.start, t.end);
   if (items->failed) return;
@@ -1730,6 +1907,7 @@ separable(Input *s, const Text *text, Token last, Token next, bool line) {
     case INLINE_HTML:
     case CODE_TEXT:
     case SPAN_CLOSE:
+    case MATH_CLOSE:
     case STRONG_CLOSE:
     case STRIKE_CLOSE:
     case EM_CLOSE:
@@ -1833,9 +2011,7 @@ static void enqueue(Input *s, const Tokens *items, Text *text) {
         t.end = next.end;
         i++;
       }
-      put(scanner, 2 * t.kind + (t.start != pos));
-      if (t.start != pos) put(scanner, t.start - pos);
-      put(scanner, t.end - t.start);
+      put_token(scanner, t.kind, t.start - pos, t.end - t.start);
       fits = unused(scanner) >= free;
       if (!fits) break;
       pos = t.end;
@@ -1942,7 +2118,11 @@ static bool table_start(Input *s, uint32_t body, uint32_t end, Context *ctx) {
   uint32_t p = line.body.pos;
   if (line.lazy || line.indented || !one_of(at(s, p), "-|:\v\f")) return false;
   uint32_t last = line_end(s, p), n = cells(s, p, trim(s, p, last), true, NULL);
-  if (!n || underline(s, p, last) || starts_block(s, p, last, true))
+  if (
+    !n ||
+    underline(s, p, last) ||
+    starts_block(s, p, last, true, ctx, line.depth)
+  )
     return false;
   ctx->tableless = n != cells(s, body, trim(s, body, end), false, NULL);
   return !ctx->tableless;
@@ -1956,7 +2136,8 @@ static ParagraphLine paragraph_line(Input *s, uint32_t eol, Context *ctx) {
   if (!line.indented) {
     if (!line.lazy && underline(s, p, end))
       return (ParagraphLine){.body = p, .end = end, .underline = true};
-    if (starts_block(s, p, end, !line.lazy)) return (ParagraphLine){0};
+    if (starts_block(s, p, end, !line.lazy, ctx, line.depth))
+      return (ParagraphLine){0};
   }
   if (table_start(s, line.lazy ? lazy_start(line.margin) : p, end, ctx))
     return (ParagraphLine){.table = true};
@@ -1971,7 +2152,7 @@ static ParagraphLine last_line(Input *s, uint32_t *end, Context *ctx) {
   }
 }
 
-static uint32_t text_block(
+static uint32_t lex_block(
   Input *s,
   Kind kind,
   uint32_t pos,
@@ -1983,8 +2164,7 @@ static uint32_t text_block(
   if (items && lex_text(s, items, pos, text) < limit) return limit;
   uint32_t next = spaces(s, limit), end = line_end(s, next);
   if (kind == SETEXT) {
-    Position margin = prefix(s, next_line(s, end), ctx, items, NULL);
-    next = spaces(s, margin.pos);
+    next = spaces(s, margin_at(s, next_line(s, end), ctx, items).pos);
     end = line_end(s, next);
     push(items, SETEXT_UNDERLINE, next, trim(s, next, end));
     return end;
@@ -1995,6 +2175,20 @@ static uint32_t text_block(
     push(items, END, last, last);
   }
   return end;
+}
+
+static uint32_t text_block(
+  Input *s,
+  Kind kind,
+  uint32_t pos,
+  uint32_t end,
+  const Context *ctx,
+  Tokens *items,
+  Text *text
+) {
+  uint32_t limit = trim(s, pos, end);
+  begin_text(text, kind, pos, limit);
+  return lex_block(s, kind, pos, limit, ctx, items, text);
 }
 
 static bool task_marker(Input *s, uint32_t pos, uint32_t end) {
@@ -2030,10 +2224,8 @@ static Block paragraph(
     }
   }
   Kind kind = next.underline ? SETEXT : PARAGRAPH;
-  uint32_t limit = trim(s, body, end);
-  begin_text(text, kind, body, limit);
   Block b = {.kind = opening(items, kind, body)};
-  b.end = text_block(s, kind, body, limit, ctx, items, text);
+  b.end = text_block(s, kind, body, end, ctx, items, text);
   return b;
 }
 
@@ -2071,7 +2263,7 @@ static bool ends_leaf(Input *s, Line line, Context *ctx) {
     case DATA:
       return empty ||
         line.indented ||
-        starts_block(s, body, end, false) ||
+        starts_block(s, body, end, false, ctx, line.depth) ||
         (at(s, body) == '|' && padding(s, body + 1) == end);
     default:
       return false;
@@ -2099,7 +2291,7 @@ static Block continue_leaf(
   if (line.lazy || ends_leaf(s, line, ctx)) return end_leaf(ctx, start);
   ctx->next.pos = 0;
   push(items, NEWLINE, eol, next);
-  prefix(s, next, ctx, items, NULL);
+  margin_at(s, next, ctx, items);
   uint32_t body = line.body.pos, end = line_end(s, body);
   Kind kind = CODE_TEXT;
   switch (ctx->leaf.mode) {
@@ -2116,6 +2308,15 @@ static Block continue_leaf(
       kind = HTML_TEXT;
       body = line.margin.pos;
       if (html_done(s, ctx->leaf.html, body, end)) ctx->leaf.mode = FINISHED;
+      break;
+    case MATH:
+      if (math_fence(s, line, end)) {
+        push(items, MATH_CLOSE, body, body + 2);
+        end_leaf(ctx, start);
+        return boundary(CLOSING, end);
+      }
+      kind = MATH_TEXT;
+      body = line.margin.pos;
       break;
     case FENCED:
       if (!line.indented && at(s, body) == ctx->leaf.fence_char) {
@@ -2213,6 +2414,37 @@ static uint32_t next_in_container(Input *s, uint32_t eol, const Context *ctx) {
   return 0;
 }
 
+static Block footnote(
+  Input *s,
+  uint32_t pos,
+  uint32_t close,
+  uint32_t end,
+  Context *ctx,
+  Tokens *items,
+  Text *text
+) {
+  uint32_t body = spaces(s, close + 2);
+  while (newline(at(s, end))) {
+    Line line = line_after(s, end, ctx);
+    if (line.lazy || blank_line(s, line.body)) break;
+    uint32_t p = line.body.pos, last = line_end(s, p);
+    if (
+      !line.indented &&
+      (at(s, end - 1) != ' ' ||
+        at(s, end - 2) != ' ' ||
+        starts_block(s, p, last, true, ctx, line.depth))
+    )
+      break;
+    end = last;
+  }
+  Kind kind = opening(items, FOOTNOTE, pos);
+  note_label(items, pos, close);
+  push(items, COLON, close + 1, close + 2);
+  push(items, PARAGRAPH, body, body);
+  text_block(s, PARAGRAPH, body, end, ctx, items, text);
+  return (Block){.kind = kind, .label = pos + 1, .end = end, .footnote = true};
+}
+
 static Block paragraph_start(
   Input *s,
   uint32_t pos,
@@ -2235,12 +2467,11 @@ static Block paragraph_start(
   b.label = pos + 1;
   if (items) {
     uint32_t colon = emit_leaf(s, items, OPEN_LABEL, pos, d.close);
-    push(items, COLON, colon, colon + 1);
-    uint32_t begin = whitespace(s, colon + 1, d.finish);
-    emit_target(s, items, colon + 1, begin, d.finish);
+    emit_definition(s, items, colon, d.finish);
   }
   if (previous != CONTENT) ctx->item = DEFINED;
-  ctx->continuing = paragraph_line(s, spaces(s, d.finish), ctx).body != 0;
+  ParagraphLine next = paragraph_line(s, spaces(s, d.finish), ctx);
+  ctx->continuing = next.body || next.table;
   ctx->tableless &= ctx->continuing;
   return b;
 }
@@ -2256,11 +2487,9 @@ static void resume(Input *s, const Context *ctx, Tokens *items, Text *text) {
   uint32_t pos = finish_leaf(s, items, text), limit = text->limit;
   if (text->kind == CELL) lex_cells(s, items, pos, text);
   else if (text->kind != DEFINITION)
-    text_block(s, text->kind, pos, limit, ctx, items, text);
-  else if (at(s, pos) == ':') {
-    push(items, COLON, pos, pos + 1);
-    emit_target(s, items, pos + 1, whitespace(s, pos + 1, limit), limit);
-  } else emit_title(s, items, pos, limit);
+    lex_block(s, text->kind, pos, limit, ctx, items, text);
+  else if (at(s, pos) == ':') emit_definition(s, items, pos, limit);
+  else emit_title(s, items, pos, limit);
 }
 
 static Block heading(
@@ -2274,12 +2503,10 @@ static Block heading(
 ) {
   Block b = {.kind = opening(items, ATX, body)};
   push(items, ATX_MARKER, body, after);
-  uint32_t close = last, begin = spaces(s, after);
+  uint32_t close = last;
   while (close > after && at(s, close - 1) == '#') close--;
   if (!horizontal(at(s, close - 1))) close = last;
-  uint32_t limit = trim(s, after, close);
-  begin_text(text, ATX, begin, limit);
-  b.end = text_block(s, ATX, begin, limit, ctx, items, text);
+  b.end = text_block(s, ATX, spaces(s, after), close, ctx, items, text);
   return b;
 }
 
@@ -2305,6 +2532,23 @@ static Block fenced_code(
   return boundary(kind, last);
 }
 
+static uint32_t alert_end(Input *s, Position margin) {
+  Position marker = indent(s, margin, 4);
+  uint32_t pos = marker.pos;
+  if (marker.column - margin.column >= 4 || !literal(s, pos, "[!")) return 0;
+  static const char *const names[] =
+    {"note]", "tip]", "important]", "warning]", "caution]"};
+  for (unsigned i = 0; i < COUNT(names); i++) {
+    if (!literal(s, pos + 2, names[i])) continue;
+    uint32_t end = pos + 2 + (uint32_t)strlen(names[i]);
+    uint32_t eol = spaces(s, end);
+    if (!newline(at(s, eol))) return 0;
+    Position next = {.pos = next_line(s, eol)};
+    return continuation(s, &next, 0, NULL) ? end : 0;
+  }
+  return 0;
+}
+
 static Block
 open_block(Input *s, Line line, Context *ctx, Tokens *items, Text *text) {
   uint32_t body = line.body.pos;
@@ -2328,11 +2572,21 @@ open_block(Input *s, Line line, Context *ctx, Tokens *items, Text *text) {
   }
   if (at(s, body) == '>') {
     if (no_room(ctx, text)) return boundary(INVALID, line_end(s, body));
-    Kind kind = opening(items, QUOTE, body);
+    Position margin = after_marker(s, line.body, 1);
+    uint32_t end = ctx->depth ? 0 : alert_end(s, margin);
+    Kind kind = opening(items, end ? ALERT : QUOTE, body);
     push(items, BLOCK_QUOTE_MARKER, body, body + 1);
     ctx->levels[ctx->depth++] = 0;
     ctx->matched++;
-    continue_at(ctx, after_marker(s, line.body, 1), body + 1);
+    if (end) {
+      uint32_t pos = spaces(s, margin.pos);
+      push(items, OPEN_LABEL, pos, pos + 1);
+      push(items, BANG, pos + 1, pos + 2);
+      push(items, ALERT_TYPE, pos + 2, end - 1);
+      push(items, CLOSE_LABEL, end - 1, end);
+      return boundary(kind, end);
+    }
+    continue_at(ctx, margin, body + 1);
     return boundary(kind, body + 1);
   }
   bool ruled = rule(s, body);
@@ -2351,6 +2605,14 @@ open_block(Input *s, Line line, Context *ctx, Tokens *items, Text *text) {
   if (after) return heading(s, body, after, last, ctx, items, text);
   after = fence(s, body, end);
   if (after) return fenced_code(s, line, after, last, ctx, items);
+  if (display_math(s, body, end, ctx, ctx->depth)) {
+    Kind kind = opening(items, DISPLAY, body);
+    if (last == body + 2) {
+      push(items, MATH_OPEN, body, last);
+      ctx->leaf.mode = MATH;
+    } else push_math(items, body, last, 2);
+    return boundary(kind, last);
+  }
   unsigned html = html_start(s, body, end);
   if (html) {
     Kind kind = opening(items, HTML, line.margin.pos);
@@ -2359,6 +2621,8 @@ open_block(Input *s, Line line, Context *ctx, Tokens *items, Text *text) {
     ctx->leaf.html = (uint8_t)html;
     return boundary(kind, end);
   }
+  uint32_t close = note_definition(s, body, end);
+  if (close) return footnote(s, body, close, end, ctx, items, text);
   return paragraph_start(s, body, end, previous, ctx, items, text);
 }
 
@@ -2408,8 +2672,8 @@ typedef struct {
 } Labels;
 
 typedef struct {
-  Labels defined, used;
-  uint32_t brackets;
+  Labels defined, notes, used;
+  uint32_t slots;
 } Index;
 
 static bool collect_labels(Input *s, Context ctx, Index *index) {
@@ -2417,10 +2681,13 @@ static bool collect_labels(Input *s, Context ctx, Index *index) {
     Block b = block(s, pos, &ctx, NULL, NULL);
     for (uint32_t i = pos; i < b.end; i++) {
       if (at(s, i) != '[') continue;
-      uint32_t number = index->brackets++;
+      uint32_t number = index->slots;
+      index->slots += label_slots(s, i);
       uint32_t close = label_end(s, i, b.end, b.cell, &ctx);
       if (!close) continue;
-      Labels *labels = b.label == i + 1 ? &index->defined : &index->used;
+      Labels *labels = &index->used;
+      if (b.label == i + 1)
+        labels = b.footnote ? &index->notes : &index->defined;
       if (labels->size == labels->capacity) {
         Label *next = grow(labels->data, &labels->capacity, sizeof(Label));
         if (!next) return false;
@@ -2466,14 +2733,24 @@ static bool defined(Input *s, const Labels *labels, Label label) {
   return false;
 }
 
+static uint32_t mark(uint8_t *bits, uint32_t n) {
+  bits[n / 8] |= (uint8_t)(1u << (n % 8));
+  return n + 1;
+}
+
 static uint32_t match_labels(Input *s, const Index *index, uint8_t *bits) {
   uint32_t limit = 0;
   sort_labels(s, index->defined.data, index->defined.size);
+  sort_labels(s, index->notes.data, index->notes.size);
   for (uint32_t i = 0; i < index->used.size; i++) {
     Label label = index->used.data[i];
-    if (!defined(s, &index->defined, label)) continue;
-    bits[label.ordinal / 8] |= (uint8_t)(1u << (label.ordinal % 8));
-    limit = label.ordinal + 1;
+    if (defined(s, &index->defined, label)) limit = mark(bits, label.ordinal);
+    if (
+      index->notes.size &&
+      note_end(s, label.start - 1, label.end + 1) == label.end &&
+      defined(s, &index->notes, label)
+    )
+      limit = mark(bits, label.ordinal + 1);
   }
   return limit;
 }
@@ -2484,7 +2761,7 @@ static bool index_labels(Scanner *scanner, Input *s) {
   uint8_t *bits = NULL;
   bool ok = collect_labels(s, state->context, &index);
   if (ok && index.used.size) {
-    bits = ts_calloc((index.brackets - 1) / 8 + 1, 1);
+    bits = ts_calloc((index.slots - 1) / 8 + 1, 1);
     ok = bits;
     if (ok) state->limit = match_labels(s, &index, bits);
     if (state->limit) pack_matches(scanner, bits, (state->limit + 7) / 8);
@@ -2492,6 +2769,7 @@ static bool index_labels(Scanner *scanner, Input *s) {
   state->indexed = true;
   ts_free(bits);
   ts_free(index.defined.data);
+  ts_free(index.notes.data);
   ts_free(index.used.data);
   return ok && !s->failed;
 }
@@ -2500,7 +2778,7 @@ static bool emit(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   State *state = &scanner->state;
   uint8_t *bytes = scanner->bytes + state->references;
   unsigned offset = 0;
-  uint32_t code = get(bytes, &offset);
+  uint32_t code = bytes[offset++];
   if (!valid[code / 2]) return false;
   uint32_t skip = (code & 1) ? get(bytes, &offset) : 0;
   uint32_t length = get(bytes, &offset);
@@ -2532,8 +2810,7 @@ static Block give_up(Input *s, uint32_t end, Text *text) {
   if (text->kind != BLANK) end = line_end(s, text->limit);
   if (text->kind == SETEXT) end = line_end(s, next_line(s, end));
   scanner->state.pending = scanner->state.saved = 0;
-  put(scanner, 2 * INVALID);
-  put(scanner, end);
+  put_token(scanner, INVALID, 0, end);
   text->queued = end;
   return boundary(INVALID, end);
 }
@@ -2558,8 +2835,7 @@ static bool scan(Input *s, const bool *valid, Tokens *items, Text *text) {
   if (b.kind != INVALID && !valid[b.kind]) return false;
   if (b.kind == BLANK && !items->size) {
     if (s->size > b.end) {
-      put(scanner, 2 * BLANK);
-      put(scanner, b.end);
+      put_token(scanner, BLANK, 0, b.end);
     } else lexer->mark_end(lexer);
   }
   if (!state->indexed && text->kind != BLANK && has_bracket(s, b.end)) {
@@ -2578,7 +2854,7 @@ static bool scan(Input *s, const bool *valid, Tokens *items, Text *text) {
   if (s->failed || items->failed || text->open.failed) return false;
   if (text->exceeded) b = give_up(s, b.end, text);
   for (uint32_t i = 0; i < text->queued && state->bracket < state->limit; i++)
-    if (at(s, i) == '[') state->bracket++;
+    state->bracket += label_slots(s, i);
   lexer->result_symbol = (TSSymbol)b.kind;
   return true;
 }

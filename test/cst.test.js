@@ -16,6 +16,24 @@ for (const [name, newline] of [
   ["CR", "\r"],
   ["CRLF", "\r\n"],
 ]) {
+  test(`${name} continues a footnote only after two trailing spaces`, () => {
+    const body = `[^n]: a  ${newline}b`;
+    const source = `${body} ${newline}c`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.namedChildren.map((n) => [n.type, n.text]),
+      [
+        ["footnote_definition", body],
+        ["paragraph", "c"],
+      ],
+    );
+    assert.equal(
+      root.descendantsOfType("hard_line_break")[0].text,
+      `  ${newline}`,
+    );
+  });
+
   test(`${name} preserves both sides of a blank line and the final newline`, () => {
     const source = `猫\t🐾${newline}${newline}z${newline}`;
     const root = createParser().parse(source).rootNode;
@@ -25,6 +43,18 @@ for (const [name, newline] of [
       root.descendantsOfType("text").map((n) => n.text),
       ["猫\t🐾", "z"],
     );
+  });
+}
+
+for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]) {
+  test(`${type} preserves its spelling before trailing spaces and a quoted list`, () => {
+    const source = `> [!${type}] \t\n> - item`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    const [alert] = root.namedChildren;
+    assert.equal(alert.type, "alert");
+    assert.equal(alert.childForFieldName("type")?.text, type);
+    assert.equal(alert.lastNamedChild?.type, "list");
   });
 }
 
@@ -76,6 +106,9 @@ for (const [type, block] of [
   ["setext_heading", "a\n==="],
   ["thematic_break", "- - -"],
   ["link_reference_definition", "[a]: /u"],
+  ["footnote_definition", "[^n]: a"],
+  ["math_block", "$$x$$"],
+  ["math_block", "$$\na\n\nb\n$$"],
   ["table", "a|b\n-|-\nc|d"],
   ["table", "a|b\n-|-\nc|d|"],
   ["fenced_code_block", "~~~\na \t\n~~~"],
