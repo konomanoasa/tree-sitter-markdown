@@ -82,31 +82,64 @@ A tilde run of another width cancels the open one
 
 ==================
 Adjacent tildes count as punctuation on both sides of an emphasis delimiter
+:cst
 ==================
 *a~*b
 
 a*~b*
+
+*a ~*
+
+**a ~~~**
+
+a~_b_
 ---
 
-(document
-  (paragraph
-    (text))
-  (paragraph
-    (text)))
+0:0 - 8:5   document
+0:0 - 0:5     paragraph
+0:0 - 0:5       text `*a~*b`
+2:0 - 2:5     paragraph
+2:0 - 2:5       text `a*~b*`
+4:0 - 4:5     paragraph
+4:0 - 4:5       emphasis
+4:0 - 4:1         emphasis_delimiter `*`
+4:1 - 4:4         text `a ~`
+4:4 - 4:5         emphasis_delimiter `*`
+6:0 - 6:9     paragraph
+6:0 - 6:9       strong_emphasis
+6:0 - 6:2         strong_emphasis_delimiter `**`
+6:2 - 6:7         text `a ~~~`
+6:7 - 6:9         strong_emphasis_delimiter `**`
+8:0 - 8:5     paragraph
+8:0 - 8:2       text `a~`
+8:2 - 8:5       emphasis
+8:2 - 8:3         emphasis_delimiter `_`
+8:3 - 8:4         text `b`
+8:4 - 8:5         emphasis_delimiter `_`
 
 ==================
 Only valid names and numeric references are recognized
+:cst
 ==================
 \*&amp;&unknown;&#42;&#x2a;
 ---
 
-(document
-  (paragraph
-    (backslash_escape)
-    (character_reference)
-    (text)
-    (character_reference)
-    (character_reference)))
+0:0  - 0:27   document
+0:0  - 0:27     paragraph
+0:0  - 0:2        backslash_escape `\\*`
+0:2  - 0:7        character_reference
+0:2  - 0:3          "&"
+0:3  - 0:6          name: reference_name `amp`
+0:6  - 0:7          ";"
+0:7  - 0:16       text `&unknown;`
+0:16 - 0:21       character_reference
+0:16 - 0:18         "&#"
+0:18 - 0:20         digits: reference_digits `42`
+0:20 - 0:21         ";"
+0:21 - 0:27       character_reference
+0:21 - 0:24         "&#x"
+0:24 - 0:26         digits: reference_digits `2a`
+0:26 - 0:27         ";"
 
 ==================
 Decimal and hexadecimal references count leading zeros toward their limits
@@ -116,9 +149,11 @@ Decimal and hexadecimal references count leading zeros toward their limits
 
 (document
   (paragraph
-    (character_reference)
+    (character_reference
+      digits: (reference_digits))
     (text)
-    (character_reference)
+    (character_reference
+      digits: (reference_digits))
     (text)))
 
 ==================
@@ -130,9 +165,13 @@ a <em>z</em> <https://example.org> <a@example.org> `**b**`
 (document
   (paragraph
     (text)
-    (inline_html)
+    (inline_html
+      (start_tag
+        name: (tag_name)))
     (text)
-    (inline_html)
+    (inline_html
+      (end_tag
+        name: (tag_name)))
     (text)
     (autolink
       (uri))
@@ -216,6 +255,52 @@ An unmatched run leaves later pairs of equal width available
       (code_span_delimiter))))
 
 ==================
+An inline tag separates its name, attribute, quotes and delimiters
+:cst
+==================
+a <i class='a'>b</i><br/>
+---
+
+0:0  - 0:25   document
+0:0  - 0:25     paragraph
+0:0  - 0:2        text `a `
+0:2  - 0:15       inline_html
+0:2  - 0:15         start_tag
+0:2  - 0:3            "<"
+0:3  - 0:4            name: tag_name `i`
+0:5  - 0:14           attribute
+0:5  - 0:10             name: attribute_name `class`
+0:10 - 0:11             "="
+0:11 - 0:14             value: attribute_value
+0:11 - 0:12               "'"
+0:12 - 0:13               attribute_text `a`
+0:13 - 0:14               "'"
+0:14 - 0:15           ">"
+0:15 - 0:16       text `b`
+0:16 - 0:20       inline_html
+0:16 - 0:20         end_tag
+0:16 - 0:17           "<"
+0:17 - 0:18           "/"
+0:18 - 0:19           name: tag_name `i`
+0:19 - 0:20           ">"
+0:20 - 0:25       inline_html
+0:20 - 0:25         start_tag
+0:20 - 0:21           "<"
+0:21 - 0:23           name: tag_name `br`
+0:23 - 0:24           "/"
+0:24 - 0:25           ">"
+
+==================
+An inline tag with an equals sign and no attribute value stays text
+==================
+a <i b= >
+---
+
+(document
+  (paragraph
+    (text)))
+
+==================
 Line endings inside HTML belong to the tag and comment
 ==================
 before <span
@@ -227,11 +312,21 @@ second -->
 (document
   (paragraph
     (text)
-    (inline_html)
+    (inline_html
+      (start_tag
+        name: (tag_name)
+        (attribute
+          name: (attribute_name)
+          value: (attribute_value
+            (attribute_text)))))
     (text)
-    (inline_html)
+    (inline_html
+      (comment
+        (comment_text)))
     (soft_line_break)
-    (inline_html)))
+    (inline_html
+      (end_tag
+        name: (tag_name)))))
 
 ==================
 Malformed comments remain text before a valid comment
@@ -242,7 +337,8 @@ a <!-- double -- hyphen --> b <!-- c---> <!--> <!---> <!----> d
 (document
   (paragraph
     (text)
-    (inline_html)
+    (inline_html
+      (comment))
     (text)))
 
 ==================
@@ -252,15 +348,32 @@ Instructions and CDATA stop at the first closing sequence
 a <? b ??> ?> c
 a <![CDATA[ b ]]]> ]]> c
 ---
+
 0:0  - 1:24   document
 0:0  - 1:24     paragraph
 0:0  - 0:2        text `a `
-0:2  - 0:10       inline_html `<? b ??>`
+0:2  - 0:10       inline_html
+0:2  - 0:10         processing_instruction
+0:2  - 0:3            "<"
+0:3  - 0:4            "?"
+0:4  - 0:8            processing_text ` b ?`
+0:8  - 0:9            "?"
+0:9  - 0:10           ">"
 0:10 - 0:15       text ` ?> c`
 0:15 - 1:0        soft_line_break
 0:15 - 0:16         `\n`
 1:0  - 1:2        text `a `
-1:2  - 1:18       inline_html `<![CDATA[ b ]]]>`
+1:2  - 1:18       inline_html
+1:2  - 1:18         cdata_section
+1:2  - 1:3            "<"
+1:3  - 1:4            "!"
+1:4  - 1:5            "["
+1:5  - 1:10           cdata_keyword `CDATA`
+1:10 - 1:11           "["
+1:11 - 1:15           cdata_text ` b ]`
+1:15 - 1:16           "]"
+1:16 - 1:17           "]"
+1:17 - 1:18           ">"
 1:18 - 1:24       text ` ]]> c`
 
 ==================
@@ -272,9 +385,15 @@ a <!-- b <!C d> <![cdata[e]]> <![CDATA[f]]>
 (document
   (paragraph
     (text)
-    (inline_html)
+    (inline_html
+      (declaration
+        (declaration_keyword)
+        (declaration_text)))
     (text)
-    (inline_html)))
+    (inline_html
+      (cdata_section
+        (cdata_keyword)
+        (cdata_text)))))
 
 ==================
 Inline declarations require uppercase letters followed by whitespace
@@ -285,7 +404,10 @@ x <!lower stuff> <!A> <!DOCTYPE html>
 (document
   (paragraph
     (text)
-    (inline_html)))
+    (inline_html
+      (doctype
+        (doctype_keyword)
+        name: (doctype_name)))))
 
 ==================
 URL prefixes require a valid starting position and a dotted domain
@@ -296,6 +418,29 @@ www.test x=https://a.example http://localhost ftp://files.test https://a..b
 (document
   (paragraph
     (text)))
+
+==================
+URL starts use source characters and email address starts use decoded characters
+==================
+x&#32;http://a.b x&lpar;https://a.b x&#32;www.a.b x&#32;a@b.c
+---
+
+(document
+  (paragraph
+    (text)
+    (character_reference
+      digits: (reference_digits))
+    (text)
+    (character_reference
+      name: (reference_name))
+    (text)
+    (character_reference
+      digits: (reference_digits))
+    (text)
+    (character_reference
+      digits: (reference_digits))
+    (extended_autolink
+      (email_address))))
 
 ==================
 URL domains accept Unicode letters and decimal digits but not symbols or unassigned characters
@@ -321,6 +466,7 @@ Quotes and standalone semicolons stay in URLs while entity-like endings do not
 ==================
 https://a.b' http://x.y; www.a.b&foo1;
 ---
+
 0:0  - 0:38   document
 0:0  - 0:38     paragraph
 0:0  - 0:12       extended_autolink
@@ -332,6 +478,72 @@ https://a.b' http://x.y; www.a.b&foo1;
 0:25 - 0:32       extended_autolink
 0:25 - 0:32         uri `www.a.b`
 0:32 - 0:38       text `&foo1;`
+
+==================
+URL domain checks exclude trailing punctuation before whitespace and at the end of a paragraph
+:cst
+==================
+www.a.b_ c
+
+www.a.b_
+
+www.a.b__
+
+www._w.w.w__
+
+https://a.b._!
+---
+
+0:0  - 8:14   document
+0:0  - 0:10     paragraph
+0:0  - 0:7        extended_autolink
+0:0  - 0:7          uri `www.a.b`
+0:7  - 0:10       text `_ c`
+2:0  - 2:8      paragraph
+2:0  - 2:7        extended_autolink
+2:0  - 2:7          uri `www.a.b`
+2:7  - 2:8        text `_`
+4:0  - 4:9      paragraph
+4:0  - 4:7        extended_autolink
+4:0  - 4:7          uri `www.a.b`
+4:7  - 4:9        text `__`
+6:0  - 6:12     paragraph
+6:0  - 6:10       extended_autolink
+6:0  - 6:10         uri `www._w.w.w`
+6:10 - 6:12       text `__`
+8:0  - 8:14     paragraph
+8:0  - 8:11       extended_autolink
+8:0  - 8:11         uri `https://a.b`
+8:11 - 8:14       text `._!`
+
+==================
+Backslashes before trailing underscores remain in the URL
+:cst
+==================
+www.a.b\__
+
+http://a.b\__
+---
+
+0:0  - 2:13   document
+0:0  - 0:10     paragraph
+0:0  - 0:8        extended_autolink
+0:0  - 0:8          uri `www.a.b\\`
+0:8  - 0:10       text `__`
+2:0  - 2:13     paragraph
+2:0  - 2:11       extended_autolink
+2:0  - 2:11         uri `http://a.b\\`
+2:11 - 2:13       text `__`
+
+==================
+An empty domain segment or a final underscore cannot start the path
+==================
+www.a.b./x www.a.b..x http://a.b.*x www.a.b_/x
+---
+
+(document
+  (paragraph
+    (text)))
 
 ==================
 Only earlier host components may contain underscores
@@ -374,11 +586,80 @@ Whitespace inside unresolved brackets permits extended links
     (text)
     (link
       (text)
-      destination: (link_destination))
+      destination: (link_destination
+        (destination_text)))
     (text)
     (link
       (text)
-      destination: (link_destination))))
+      destination: (link_destination
+        (destination_text)))))
+
+==================
+Only the enclosing link suppresses a URL and an image bounds it at its closing bracket
+==================
+[a http://b.c](u)
+![a http://b.c](u)
+[![a http://b.c](u)](v)
+---
+
+(document
+  (paragraph
+    (link
+      (text)
+      destination: (link_destination
+        (destination_text)))
+    (soft_line_break)
+    (image
+      (text)
+      (extended_autolink
+        (uri))
+      destination: (link_destination
+        (destination_text)))
+    (soft_line_break)
+    (link
+      (image
+        (text)
+        destination: (link_destination
+          (destination_text)))
+      destination: (link_destination
+        (destination_text)))))
+
+==================
+The backtick left after a URL cannot open a code span across the end of an image description
+==================
+![ www.a.b`abc `](v) `foo`
+---
+
+(document
+  (paragraph
+    (image
+      (text)
+      (extended_autolink
+        (uri))
+      (text)
+      destination: (link_destination
+        (destination_text)))
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))))
+
+==================
+A URL after a literal opening bracket leaves the final underscore to close emphasis
+:cst
+==================
+[ _www.a.b\_
+---
+
+0:0  - 0:12   document
+0:0  - 0:12     paragraph
+0:0  - 0:2        text `[ `
+0:2  - 0:12       emphasis
+0:2  - 0:3          emphasis_delimiter `_`
+0:3  - 0:11         extended_autolink
+0:3  - 0:11           uri `www.a.b\\`
+0:11 - 0:12         emphasis_delimiter `_`
 
 ==================
 Addresses resolve escapes and references but cannot start after an at sign
@@ -387,6 +668,7 @@ Addresses resolve escapes and references but cannot start after an at sign
 a\@b.c d&#64;e.f
 a@b.c@d.e a@b.c._
 ---
+
 0:0  - 1:17   document
 0:0  - 1:17     paragraph
 0:0  - 0:6        extended_autolink
@@ -401,11 +683,57 @@ a@b.c@d.e a@b.c._
 1:5  - 1:17       text `@d.e a@b.c._`
 
 ==================
+An address starts after named references to a tab, a line feed, a parenthesis or an asterisk
+:cst
+==================
+x&lpar;a@b.c x&ast;d@e.f x&midast;g@h.i x&Tab;j@k.l x&NewLine;m@n.o
+---
+
+0:0  - 0:67   document
+0:0  - 0:67     paragraph
+0:0  - 0:1        text `x`
+0:1  - 0:7        character_reference
+0:1  - 0:2          "&"
+0:2  - 0:6          name: reference_name `lpar`
+0:6  - 0:7          ";"
+0:7  - 0:12       extended_autolink
+0:7  - 0:12         email_address `a@b.c`
+0:12 - 0:14       text ` x`
+0:14 - 0:19       character_reference
+0:14 - 0:15         "&"
+0:15 - 0:18         name: reference_name `ast`
+0:18 - 0:19         ";"
+0:19 - 0:24       extended_autolink
+0:19 - 0:24         email_address `d@e.f`
+0:24 - 0:26       text ` x`
+0:26 - 0:34       character_reference
+0:26 - 0:27         "&"
+0:27 - 0:33         name: reference_name `midast`
+0:33 - 0:34         ";"
+0:34 - 0:39       extended_autolink
+0:34 - 0:39         email_address `g@h.i`
+0:39 - 0:41       text ` x`
+0:41 - 0:46       character_reference
+0:41 - 0:42         "&"
+0:42 - 0:45         name: reference_name `Tab`
+0:45 - 0:46         ";"
+0:46 - 0:51       extended_autolink
+0:46 - 0:51         email_address `j@k.l`
+0:51 - 0:53       text ` x`
+0:53 - 0:62       character_reference
+0:53 - 0:54         "&"
+0:54 - 0:61         name: reference_name `NewLine`
+0:61 - 0:62         ";"
+0:62 - 0:67       extended_autolink
+0:62 - 0:67         email_address `m@n.o`
+
+==================
 Email accepts a final digit but rejects empty segments and a final hyphen
 :cst
 ==================
 a@b.c1 a@.b a@b..c a@b.c- a@b.c..d
 ---
+
 0:0  - 0:34   document
 0:0  - 0:34     paragraph
 0:0  - 0:6        extended_autolink
@@ -446,7 +774,8 @@ www.) www.&amp;
     (text))
   (paragraph
     (text)
-    (character_reference)))
+    (character_reference
+      name: (reference_name))))
 
 ==================
 Bare addresses use ASCII letters and cannot use overlong numeric references

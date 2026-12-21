@@ -117,6 +117,7 @@ A fence removes no more than its own indentation from a line
  b
   ~~~
 ---
+
 0:0 - 3:5   document
 0:2 - 3:5     fenced_code_block
 0:2 - 0:5       opening: code_fence `~~~`
@@ -142,17 +143,269 @@ A shorter run cannot close a fenced block
 ==================
 A script block ends on its closing line
 ==================
-<script>
-*code*
+<script src="a&amp;b">
+*code* <i> &amp;
 </script>
 next
 ---
 
 (document
   (html_block
+    (start_tag
+      name: (tag_name)
+      (attribute
+        name: (attribute_name)
+        value: (attribute_value
+          (attribute_text)
+          (character_reference
+            name: (reference_name))
+          (attribute_text))))
+    (html_text)
+    (end_tag
+      name: (tag_name)))
+  (paragraph
+    (text)))
+
+==================
+An HTML block owns independent tags, references and incomplete markup
+==================
+<div hidden data-x=a/b/>
+<b>x&amp;</i><br/>
+<span title='unfinished
+
+*next*
+---
+
+(document
+  (html_block
+    (start_tag
+      name: (tag_name)
+      (attribute
+        name: (attribute_name))
+      (attribute
+        name: (attribute_name)
+        value: (attribute_value
+          (attribute_text))))
+    (start_tag
+      name: (tag_name))
+    (html_text)
+    (character_reference
+      name: (reference_name))
+    (end_tag
+      name: (tag_name))
+    (start_tag
+      name: (tag_name))
+    (start_tag
+      name: (tag_name)
+      (attribute
+        name: (attribute_name)
+        value: (attribute_value
+          (attribute_text)))))
+  (paragraph
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter))))
+
+==================
+Unfinished tags stop before a line break inside or at the end of an HTML block
+:cst
+==================
+<div
+]
+</div
+]
+
+<div
+
+]
+---
+
+0:0 - 7:1   document
+0:0 - 3:1     html_block
+0:0 - 0:4       start_tag
+0:0 - 0:1         "<"
+0:1 - 0:4         name: tag_name `div`
+1:0 - 1:1       html_text `]`
+2:0 - 2:5       end_tag
+2:0 - 2:1         "<"
+2:1 - 2:2         "/"
+2:2 - 2:5         name: tag_name `div`
+3:0 - 3:1       html_text `]`
+5:0 - 5:4     html_block
+5:0 - 5:4       start_tag
+5:0 - 5:1         "<"
+5:1 - 5:4         name: tag_name `div`
+7:0 - 7:1     paragraph
+7:0 - 7:1       text `]`
+
+==================
+The HTML block owns the quote marker after an unfinished tag
+:cst
+==================
+> <script
+> ]
+---
+
+0:0 - 1:3   document
+0:0 - 1:3     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 1:3       html_block
+0:2 - 0:9         start_tag
+0:2 - 0:3           "<"
+0:3 - 0:9           name: tag_name `script`
+1:0 - 1:1         block_quote_marker `>`
+1:2 - 1:3         html_text `]`
+
+==================
+An equals sign keeps the following quote marker only when a value follows
+:cst
+==================
+> <div b=
+> >
+> <div b=
+> x>
+---
+
+0:0 - 3:4   document
+0:0 - 3:4     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 3:4       html_block
+0:2 - 1:3         start_tag
+0:2 - 0:3           "<"
+0:3 - 0:6           name: tag_name `div`
+0:7 - 0:9           attribute
+0:7 - 0:8             name: attribute_name `b`
+0:8 - 0:9             "="
+1:0 - 1:1           block_quote_marker `>`
+1:2 - 1:3           ">"
+2:0 - 2:1         block_quote_marker `>`
+2:2 - 3:4         start_tag
+2:2 - 2:3           "<"
+2:3 - 2:6           name: tag_name `div`
+2:7 - 3:3           attribute
+2:7 - 2:8             name: attribute_name `b`
+2:8 - 2:9             "="
+3:0 - 3:1             block_quote_marker `>`
+3:2 - 3:3             value: attribute_value
+3:2 - 3:3               attribute_text `x`
+3:3 - 3:4           ">"
+
+==================
+An attribute keeps a line break only before its value
+:cst
+==================
+> <div a
+> b
+>   =c>
+
+> x <i d
+> e>
+---
+
+0:0 - 5:4   document
+0:0 - 2:7     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 2:7       html_block
+0:2 - 2:7         start_tag
+0:2 - 0:3           "<"
+0:3 - 0:6           name: tag_name `div`
+0:7 - 0:8           attribute
+0:7 - 0:8             name: attribute_name `a`
+1:0 - 1:1           block_quote_marker `>`
+1:2 - 2:6           attribute
+1:2 - 1:3             name: attribute_name `b`
+2:0 - 2:1             block_quote_marker `>`
+2:4 - 2:5             "="
+2:5 - 2:6             value: attribute_value
+2:5 - 2:6               attribute_text `c`
+2:6 - 2:7           ">"
+4:0 - 5:4     block_quote
+4:0 - 4:1       block_quote_marker `>`
+4:2 - 5:4       paragraph
+4:2 - 4:4         text `x `
+4:4 - 5:4         inline_html
+4:4 - 5:4           start_tag
+4:4 - 4:5             "<"
+4:5 - 4:6             name: tag_name `i`
+4:7 - 4:8             attribute
+4:7 - 4:8               name: attribute_name `d`
+5:0 - 5:1             block_quote_marker `>`
+5:2 - 5:3             attribute
+5:2 - 5:3               name: attribute_name `e`
+5:3 - 5:4             ">"
+
+==================
+Block text stays line by line and an unfinished comment stops at the block boundary
+==================
+<div>
+a
+b
+<!--c
+d
+
+next
+---
+
+(document
+  (html_block
+    (start_tag
+      name: (tag_name))
     (html_text)
     (html_text)
+    (comment
+      (comment_text)))
+  (paragraph
+    (text)))
+
+==================
+An empty declaration body and a DOCTYPE with an empty identifier have no text leaf
+==================
+<!D   ><!DOCTYPE html SYSTEM ''>
+---
+
+(document
+  (html_block
+    (declaration
+      (declaration_keyword))
+    (doctype
+      (doctype_keyword)
+      name: (doctype_name)
+      (doctype_keyword)
+      system_identifier: (doctype_identifier))))
+
+==================
+The first greater-than sign ends a DOCTYPE even inside an identifier
+==================
+<!DOCTYPE html SYSTEM "a>b">
+# next
+---
+
+(document
+  (html_block
+    (doctype
+      (doctype_keyword)
+      name: (doctype_name)
+      (doctype_keyword)
+      system_identifier: (doctype_identifier
+        (doctype_identifier_text)))
     (html_text))
+  (atx_heading
+    opening: (atx_marker)
+    (text)))
+
+==================
+An instruction with a line break after the opener has no target
+==================
+<?
+body?>
+next
+---
+
+(document
+  (html_block
+    (processing_instruction
+      (processing_text)))
   (paragraph
     (text)))
 
@@ -173,6 +426,7 @@ Ordered sublist belongs to the first task
         (text))
       (list
         (list_item
+          (list_number)
           (list_marker)
           (paragraph
             (text)))))
@@ -183,24 +437,31 @@ Ordered sublist belongs to the first task
         (text)))))
 
 ==================
-Only the leading task marker determines the checkbox state
+Only the leading task marker in a numbered item determines the checkbox state
 :cst
 ==================
-- [ ] a [x]
-- [X] b [ ]
+01) [ ] a [x]
+02) [X] b [ ]
 ---
-0:0  - 1:11   document
-0:0  - 1:11     list
-0:0  - 0:11       task_list_item
-0:0  - 0:1          list_marker `-`
-0:2  - 0:5          task_unchecked `[ ]`
-0:6  - 0:11         paragraph
-0:6  - 0:11           text `a [x]`
-1:0  - 1:11       task_list_item
-1:0  - 1:1          list_marker `-`
-1:2  - 1:5          task_checked `[X]`
-1:6  - 1:11         paragraph
-1:6  - 1:11           text `b [ ]`
+
+0:0  - 1:13   document
+0:0  - 1:13     list
+0:0  - 0:13       task_list_item
+0:0  - 0:2          list_number `01`
+0:2  - 0:3          list_marker `)`
+0:4  - 0:5          "["
+0:5  - 0:6          task_unchecked ` `
+0:6  - 0:7          "]"
+0:8  - 0:13         paragraph
+0:8  - 0:13           text `a [x]`
+1:0  - 1:13       task_list_item
+1:0  - 1:2          list_number `02`
+1:2  - 1:3          list_marker `)`
+1:4  - 1:5          "["
+1:5  - 1:6          task_checked `X`
+1:6  - 1:7          "]"
+1:8  - 1:13         paragraph
+1:8  - 1:13           text `b [ ]`
 
 ==================
 Only paragraph text follows a checkbox
@@ -270,6 +531,31 @@ A quoted task owns continuation markers on either side of its checkbox
           (text))))))
 
 ==================
+A newline checkbox keeps both quote markers before the closing bracket
+:cst
+==================
+> > - [
+> >   ] a
+---
+
+0:0 - 1:9   document
+0:0 - 1:9     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 1:9       block_quote
+0:2 - 0:3         block_quote_marker `>`
+0:4 - 1:9         list
+0:4 - 1:9           task_list_item
+0:4 - 0:5             list_marker `-`
+0:6 - 0:7             "["
+0:7 - 1:0             task_unchecked
+0:7 - 0:8               `\n`
+1:0 - 1:1             block_quote_marker `>`
+1:2 - 1:3             block_quote_marker `>`
+1:6 - 1:7             "]"
+1:8 - 1:9             paragraph
+1:8 - 1:9               text `a`
+
+==================
 A tab inside a checkbox leaves a following definition in the task paragraph
 ==================
 - [	] [a]: /u
@@ -294,6 +580,7 @@ A number without an ordered list delimiter remains part of the first paragraph
 -
   10 [x] b
 ---
+
 0:0  - 1:10   document
 0:0  - 1:10     list
 0:0  - 1:10       list_item
@@ -314,6 +601,7 @@ Only the nested ordered item starts with a checkbox
       (list_marker)
       (list
         (task_list_item
+          (list_number)
           (list_marker)
           (task_checked)
           (paragraph
@@ -362,6 +650,7 @@ Blank lines belong to an indented block only between its code lines
      
 c
 ---
+
 0:0 - 5:1   document
 0:0 - 3:5     indented_code_block
 0:4 - 0:5       code_text `a`
@@ -427,6 +716,7 @@ A marker that continues a quote follows the blocks that end before it
 >
 > d
 ---
+
 0:0 - 6:3   document
 0:0 - 6:3     block_quote
 0:0 - 0:1       block_quote_marker `>`
@@ -459,6 +749,7 @@ A trailing space makes a checkbox a task but stays outside the item
 - [x]
 - [x] 
 ---
+
 0:0 - 1:6   document
 0:0 - 1:5     list
 0:0 - 0:5       list_item
@@ -467,7 +758,9 @@ A trailing space makes a checkbox a task but stays outside the item
 0:2 - 0:5           text `[x]`
 1:0 - 1:5       task_list_item
 1:0 - 1:1         list_marker `-`
-1:2 - 1:5         task_checked `[x]`
+1:2 - 1:3         "["
+1:3 - 1:4         task_checked `x`
+1:4 - 1:5         "]"
 
 ==================
 Textarea stops at a blank line and cannot interrupt a paragraph
@@ -480,14 +773,17 @@ Textarea stops at a blank line and cannot interrupt a paragraph
 
 (document
   (html_block
-    (html_text))
+    (start_tag
+      name: (tag_name)))
   (paragraph
     (emphasis
       (emphasis_delimiter)
       (text)
       (emphasis_delimiter))
     (soft_line_break)
-    (inline_html)))
+    (inline_html
+      (end_tag
+        name: (tag_name)))))
 
 ==================
 Only uppercase CDATA opens a raw block
@@ -511,8 +807,9 @@ Only uppercase CDATA opens a raw block
       (emphasis_delimiter))
     (text))
   (html_block
-    (html_text)
-    (html_text)))
+    (cdata_section
+      (cdata_keyword)
+      (cdata_text))))
 
 ==================
 An empty ordered item separates two paragraphs in one list
@@ -525,12 +822,15 @@ An empty ordered item separates two paragraphs in one list
 (document
   (list
     (list_item
+      (list_number)
       (list_marker)
       (paragraph
         (text)))
     (list_item
+      (list_number)
       (list_marker))
     (list_item
+      (list_number)
       (list_marker)
       (paragraph
         (text)))))
@@ -569,6 +869,7 @@ a
     (text))
   (list
     (list_item
+      (list_number)
       (list_marker)
       (paragraph
         (text)))))
@@ -662,6 +963,7 @@ An ordered list can start outside an uncontinued quote
       (text)))
   (list
     (list_item
+      (list_number)
       (list_marker)
       (paragraph
         (text)))))
@@ -675,9 +977,13 @@ A slash directly after the name starts no block of literal HTML
 
 (document
   (paragraph
-    (inline_html)
+    (inline_html
+      (start_tag
+        name: (tag_name)))
     (text))
   (html_block
+    (start_tag
+      name: (tag_name))
     (html_text)))
 
 ==================
@@ -694,7 +1000,8 @@ A complete HTML tag outside a list starts a block
       (paragraph
         (text))))
   (html_block
-    (html_text)))
+    (start_tag
+      name: (tag_name))))
 
 ==================
 An explicit quote continuation keeps a later number and tag in the paragraph
@@ -714,7 +1021,9 @@ An explicit quote continuation keeps a later number and tag in the paragraph
       (text)
       (soft_line_break)
       (block_quote_marker)
-      (inline_html))))
+      (inline_html
+        (start_tag
+          name: (tag_name))))))
 
 ==================
 A lazy line drops its indentation in code and after a backslash
@@ -726,6 +1035,7 @@ A lazy line drops its indentation in code and after a backslash
 > c\
   d
 ---
+
 0:0 - 4:3   document
 0:0 - 1:4     block_quote
 0:0 - 0:1       block_quote_marker `>`
@@ -750,6 +1060,7 @@ A lazy line indented like code starts with no quote marker
 > a
 	> b
 ---
+
 0:0 - 1:4   document
 0:0 - 1:4     block_quote
 0:0 - 0:1       block_quote_marker `>`
@@ -845,7 +1156,8 @@ An underline after a complete reference definition has no heading text
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (text))
   (paragraph
@@ -864,28 +1176,47 @@ An indented destination continues the same definition
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (link
       (text))))
 
 ==================
-A lazy continuation after a definition stays quoted
+Lazy paragraphs after definitions keep their containers and drop indentation
+:cst
 ==================
-> [x]: /url
-text
+> [x]: /u
+   b
 
-[x]
+- [y]: /v
+ [x]
 ---
 
-(document
-  (block_quote
-    (block_quote_marker)
-    (link_reference_definition
-      label: (link_label)
-      destination: (link_destination))
-    (paragraph
-      (text)))
-  (paragraph
-    (link
-      (text))))
+0:0 - 4:4   document
+0:0 - 1:4     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 0:9       link_reference_definition
+0:2 - 0:3         "["
+0:3 - 0:4         label: link_label `x`
+0:4 - 0:5         "]"
+0:5 - 0:6         ":"
+0:7 - 0:9         destination: link_destination
+0:7 - 0:9           destination_text `/u`
+1:3 - 1:4       paragraph
+1:3 - 1:4         text `b`
+3:0 - 4:4     list
+3:0 - 4:4       list_item
+3:0 - 3:1         list_marker `-`
+3:2 - 3:9         link_reference_definition
+3:2 - 3:3           "["
+3:3 - 3:4           label: link_label `y`
+3:4 - 3:5           "]"
+3:5 - 3:6           ":"
+3:7 - 3:9           destination: link_destination
+3:7 - 3:9             destination_text `/v`
+4:1 - 4:4         paragraph
+4:1 - 4:4           link
+4:1 - 4:2             "["
+4:2 - 4:3             text `x`
+4:3 - 4:4             "]"

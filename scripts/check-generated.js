@@ -1,20 +1,20 @@
-import assert from "node:assert/strict";
-import { mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, ".."));
-const { generateParser } = await import(
+const { generateParser, grammars, packageName } = await import(
   pathToFileURL(join(root, "scripts", "tree-sitter.js")).href
 );
-using output = mkdtempDisposableSync(join(tmpdir(), "markdown-generated-"));
-generateParser(output.path);
-const files = readdirSync(output.path, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile())
-  .map((entry) => relative(output.path, join(entry.parentPath, entry.name)))
-  .sort();
-assert.deepEqual(files, [
+
+const generatedPaths = [
   "characters.h",
   "entities.h",
   "grammar.json",
@@ -24,12 +24,170 @@ assert.deepEqual(files, [
   join("tree_sitter", "alloc.h"),
   join("tree_sitter", "array.h"),
   join("tree_sitter", "parser.h"),
-]);
-for (const file of files) {
-  assert.ok(
-    readFileSync(join(output.path, file)).equals(
-      readFileSync(join(root, "src", file)),
-    ),
-    `Regenerate src/${file}`,
+];
+
+function listFiles(directory, prefix = "") {
+  const paths = [];
+  for (const entry of readdirSync(join(directory, prefix), {
+    withFileTypes: true,
+  })) {
+    const path = join(prefix, entry.name);
+    if (entry.isDirectory()) {
+      paths.push(...listFiles(directory, path));
+    } else {
+      paths.push(path);
+    }
+  }
+  return paths.sort();
+}
+
+function different(left, right) {
+  try {
+    return !readFileSync(left).equals(readFileSync(right));
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return true;
+    throw error;
+  }
+}
+
+function readDefinition(parser, name, path) {
+  const match = parser.match(new RegExp(`^#define ${name} ([0-9]+)$`, "m"));
+  if (match === null) {
+    throw new Error(`${path} does not define ${name} as an integer`);
+  }
+  return Number(match[1]);
+}
+
+function maximumActionIndex(parser, path) {
+  let maximum;
+  for (const match of parser.matchAll(/ACTIONS\(([0-9]+)\)/g)) {
+    const value = Number(match[1]);
+    maximum = maximum === undefined ? value : Math.max(maximum, value);
+  }
+  if (maximum === undefined) {
+    throw new Error(`${path} contains no ACTIONS index`);
+  }
+  return maximum;
+}
+
+function smallParseTableWordCount(parser, path) {
+  const declaration = "static const uint16_t ts_small_parse_table[] = {\n";
+  const start = parser.indexOf(declaration);
+  if (start === -1) {
+    throw new Error(`${path} contains no small parse table`);
+  }
+  const initializerStart = start + declaration.length;
+  const initializerEnd = parser.indexOf("\n};", initializerStart);
+  if (initializerEnd === -1) {
+    throw new Error(`${path} contains an unterminated small parse table`);
+  }
+  const initializer = parser.slice(initializerStart, initializerEnd);
+
+  let finalIndex;
+  let finalOffset;
+  for (const match of initializer.matchAll(/^ {2}\[([0-9]+)\] =/gm)) {
+    finalIndex = Number(match[1]);
+    finalOffset = match.index;
+  }
+  if (finalIndex === undefined || finalOffset === undefined) {
+    throw new Error(`${path} small parse table has no indexed row`);
+  }
+
+  const finalRowWordCount =
+    initializer.slice(finalOffset).match(/,/g)?.length ?? 0;
+  if (finalRowWordCount === 0) {
+    throw new Error(`${path} small parse table has an empty final row`);
+  }
+  return finalIndex + finalRowWordCount;
+}
+
+function parseTableStorageBytes(parser, metrics, path) {
+  const smallStateCount = metrics.STATE_COUNT - metrics.LARGE_STATE_COUNT;
+  if (smallStateCount < 0) {
+    throw new Error(`${path} has more large states than total states`);
+  }
+  return (
+    metrics.LARGE_STATE_COUNT * metrics.SYMBOL_COUNT * 2 +
+    smallParseTableWordCount(parser, path) * 2 +
+    smallStateCount * 4
   );
+}
+
+function reportParserMetrics(generatedRoot) {
+  const parserPath = join(generatedRoot, "src", "parser.c");
+  const displayPath = relative(generatedRoot, parserPath);
+  const parser = readFileSync(parserPath, "utf8");
+  const metrics = {
+    LANGUAGE_VERSION: readDefinition(parser, "LANGUAGE_VERSION", displayPath),
+    STATE_COUNT: readDefinition(parser, "STATE_COUNT", displayPath),
+    LARGE_STATE_COUNT: readDefinition(parser, "LARGE_STATE_COUNT", displayPath),
+    SYMBOL_COUNT: readDefinition(parser, "SYMBOL_COUNT", displayPath),
+    EXTERNAL_TOKEN_COUNT: readDefinition(
+      parser,
+      "EXTERNAL_TOKEN_COUNT",
+      displayPath,
+    ),
+    parser_bytes: statSync(parserPath).size,
+    maximum_ACTIONS_index: maximumActionIndex(parser, displayPath),
+  };
+  metrics.parse_table_storage_bytes = parseTableStorageBytes(
+    parser,
+    metrics,
+    displayPath,
+  );
+
+  console.log(`${grammars[0].name}:`);
+  console.log("Metric                           Actual");
+  for (const [name, value] of Object.entries(metrics)) {
+    console.log(`${name.padEnd(28)} ${String(value).padStart(12)}`);
+  }
+}
+
+function main(args) {
+  if (args.length > 1) {
+    throw new Error("Usage: node scripts/check-generated.js [root]");
+  }
+
+  const generatedRoot = mkdtempSync(
+    join(tmpdir(), `${packageName}-generated-`),
+  );
+  try {
+    generateParser(generatedRoot);
+
+    let failed = false;
+    const stale = [];
+    const generatedDirectory = join(generatedRoot, "src");
+    const actualPaths = listFiles(generatedDirectory);
+    if (JSON.stringify(actualPaths) !== JSON.stringify(generatedPaths)) {
+      console.error(`${grammars[0].name}: generated file manifest differs.`);
+      console.error(`Expected:\n${generatedPaths.join("\n")}`);
+      console.error(`Actual:\n${actualPaths.join("\n")}`);
+      failed = true;
+    }
+    for (const path of generatedPaths) {
+      const repositoryPath = join(root, "src", path);
+      if (different(join(generatedDirectory, path), repositoryPath)) {
+        stale.push(relative(root, repositoryPath));
+      }
+    }
+    if (stale.length > 0) {
+      console.error("Generated parser files are stale or missing:");
+      for (const path of stale) console.error(`  ${path}`);
+      console.error("Run npm run generate and review the results.");
+      failed = true;
+    }
+
+    reportParserMetrics(generatedRoot);
+    return failed ? 1 : 0;
+  } finally {
+    rmSync(generatedRoot, { recursive: true, force: true });
+  }
+}
+
+try {
+  process.exitCode = main(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
 }

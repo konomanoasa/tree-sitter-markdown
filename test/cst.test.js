@@ -3,6 +3,62 @@ import { test } from "node:test";
 import language from "@konomanoasa/tree-sitter-markdown";
 import { createParser } from "./support/parser.js";
 
+test("Markup delimiters occupy one anonymous leaf per character across a surrogate pair", () => {
+  const parser = createParser();
+  const source =
+    "<!DOCTYPE html><?p?><html><svg><![CDATA[😀]]><g/></svg></html>";
+  for (const prefix of ["", "text "]) {
+    const root = parser.parse(prefix + source).rootNode;
+    assert.equal(root.hasError, false, root.toString());
+    for (const match of source.matchAll(/[<>!?/[\]]/g)) {
+      const start = prefix.length + match.index;
+      const leaf = root.descendantForIndex(start, start + 1);
+      assert.deepEqual(
+        [leaf.type, leaf.isNamed, leaf.startIndex, leaf.endIndex],
+        [match[0], false, start, start + 1],
+      );
+    }
+  }
+});
+
+test("Block and inline DOCTYPE leaves exclude whitespace between the name and identifiers", () => {
+  const parser = createParser();
+  const source = `<!DOCTYPE  html PuBliC ' a ' "b">`;
+  for (const prefix of ["", "x "]) {
+    const root = parser.parse(prefix + source).rootNode;
+    assert.equal(root.hasError, false);
+    const [doctype] = root.descendantsOfType("doctype");
+    assert.equal(doctype.parent?.type, prefix ? "inline_html" : "html_block");
+    assert.equal(doctype.childForFieldName("name")?.text, "html");
+    assert.equal(doctype.childForFieldName("public_identifier")?.text, "' a '");
+    assert.equal(doctype.childForFieldName("system_identifier")?.text, '"b"');
+    const leaves = doctype.children.flatMap((node) =>
+      node.childCount ? node.children : [node],
+    );
+    assert.deepEqual(
+      leaves.map((node) => [
+        node.type,
+        node.startIndex - prefix.length,
+        node.endIndex - prefix.length,
+      ]),
+      [
+        ["<", 0, 1],
+        ["!", 1, 2],
+        ["doctype_keyword", 2, 9],
+        ["doctype_name", 11, 15],
+        ["doctype_keyword", 16, 22],
+        ["'", 23, 24],
+        ["doctype_identifier_text", 24, 27],
+        ["'", 27, 28],
+        ['"', 29, 30],
+        ["doctype_identifier_text", 30, 31],
+        ['"', 31, 32],
+        [">", 32, 33],
+      ],
+    );
+  }
+});
+
 test("Links, images and definitions have at most one destination", () => {
   for (const type of ["link", "image", "link_reference_definition"]) {
     const node = language.nodeTypeInfo.find((entry) => entry.type === type);
@@ -16,6 +72,75 @@ for (const [name, newline] of [
   ["CR", "\r"],
   ["CRLF", "\r\n"],
 ]) {
+  test(`${name} stays in a single HTML leaf in blocks and inline markup`, () => {
+    const parser = createParser();
+    const body = `a${newline}b${newline}c`;
+    for (const [open, close, type, content = ` ${body}`] of [
+      ['<div k="', '">', "attribute_text"],
+      ["<!--", "-->", "comment_text"],
+      ["<?t", "?>", "processing_text"],
+      [`<!D ${newline}\t`, ">", "declaration_text", body],
+      ['<!DOCTYPE html SYSTEM "', '">', "doctype_identifier_text"],
+      ["<![CDATA[", "]]>", "cdata_text"],
+    ]) {
+      for (const prefix of ["", "x "]) {
+        const source = prefix + open + content + close;
+        const root = parser.parse(source).rootNode;
+        assert.equal(root.hasError, false, source);
+        const owner = prefix ? "inline_html" : "html_block";
+        const [html] = root.descendantsOfType(owner);
+        assert.ok(html, source);
+        const start = prefix.length + open.length;
+        assert.deepEqual(
+          html
+            .descendantsOfType(type)
+            .map((node) => [
+              node.startIndex - start,
+              node.endIndex - start,
+              node.text,
+            ]),
+          [[0, content.length, content]],
+          source,
+        );
+      }
+    }
+  });
+
+  test(`${name} next to a character reference stays in the quoted attribute text`, () => {
+    const parser = createParser();
+    for (const prefix of ["", "x "]) {
+      const source = `${prefix}<div k='a${newline}&amp;${newline}b'>`;
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false);
+      const [value] = root.descendantsOfType("attribute_value");
+      assert.deepEqual(
+        value.namedChildren.map((node) => [node.type, node.text]),
+        [
+          ["attribute_text", `a${newline}`],
+          ["character_reference", "&amp;"],
+          ["attribute_text", `${newline}b`],
+        ],
+      );
+    }
+  });
+
+  test(`${name} after an equals sign belongs to the attribute only before a value`, () => {
+    const parser = createParser();
+    const gap = ` ${newline}`;
+    for (const [source, expected] of [
+      [`<div b=${gap}>`, "b="],
+      [`<div b=${gap}x>`, `b=${gap}x`],
+      [`a <i b=${gap}x>`, `b=${gap}x`],
+    ]) {
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false);
+      assert.deepEqual(
+        root.descendantsOfType("attribute").map((node) => node.text),
+        [expected],
+      );
+    }
+  });
+
   test(`${name} continues a footnote only after two trailing spaces`, () => {
     const body = `[^n]: a  ${newline}b`;
     const source = `${body} ${newline}c`;
@@ -45,6 +170,41 @@ for (const [name, newline] of [
     );
   });
 }
+
+test("Quote markers separate comment text after the line ending", () => {
+  const parser = createParser();
+  for (const prefix of ["", "x "]) {
+    const root = parser.parse(`> ${prefix}<!--a\n> b-->`).rootNode;
+    assert.equal(root.hasError, false);
+    const [comment] = root.descendantsOfType("comment");
+    assert.deepEqual(
+      comment.namedChildren.map((node) => [node.type, node.text]),
+      [
+        ["comment_text", "a\n"],
+        ["block_quote_marker", ">"],
+        ["comment_text", "b"],
+      ],
+    );
+  }
+});
+
+test("Only indentation removed by Markdown splits an HTML body", () => {
+  const parser = createParser();
+  for (const [source, ...expected] of [
+    ["<!--a\n  b-->", "a\n  b"],
+    ["x <!--a\n  b-->", "a\n", "b"],
+    ["- <!--a\n    b-->", "a\n", "  b"],
+    ["- x <!--a\n    b-->", "a\n", "b"],
+  ]) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    assert.deepEqual(
+      root.descendantsOfType("comment_text").map((node) => node.text),
+      expected,
+      source,
+    );
+  }
+});
 
 for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]) {
   test(`${type} preserves its spelling before trailing spaces and a quoted list`, () => {
@@ -79,6 +239,22 @@ test("NUL is read as the replacement character in labels and addresses", () => {
   );
 });
 
+test("Bare destinations and URI autolinks exclude DEL but accept its neighbors", () => {
+  const source =
+    "[a](u~) [a](u\u007f) [a](u\u0080) [a](<u\u007f>)\n" +
+    "<ab:c~> <ab:c\u007f> <ab:c\u0080> <ab:c\u001f>";
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root.descendantsOfType("link").map((n) => n.text),
+    ["[a](u~)", "[a](u\u0080)", "[a](<u\u007f>)"],
+  );
+  assert.deepEqual(
+    root.descendantsOfType("autolink").map((n) => n.text),
+    ["<ab:c~>", "<ab:c\u0080>"],
+  );
+});
+
 test("A surrogate is read as text only in a pair", () => {
   for (const { source, hasError } of [
     { source: "a\ud83d\ude00b", hasError: false },
@@ -99,6 +275,34 @@ test("Spaces and tabs at the end of a line belong to no text", () => {
   );
 });
 
+for (const { source, cells } of [
+  {
+    source: "> a\n  b|c\n> -|-",
+    cells: [
+      [6, "b"],
+      [8, "c"],
+    ],
+  },
+  {
+    source: "> a\n  |b|c|\n> -|-",
+    cells: [
+      [7, "b"],
+      [9, "c"],
+    ],
+  },
+]) {
+  test(`A table header on the lazy line of ${JSON.stringify(source)} starts after its indentation`, () => {
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    const [table] = root.descendantsOfType("table");
+    assert.equal(table.startIndex, 6);
+    assert.deepEqual(
+      root.descendantsOfType("table_cell").map((n) => [n.startIndex, n.text]),
+      cells,
+    );
+  });
+}
+
 for (const [type, block] of [
   ["paragraph", "a  \nb"],
   ["atx_heading", "# a"],
@@ -112,6 +316,7 @@ for (const [type, block] of [
   ["table", "a|b\n-|-\nc|d"],
   ["table", "a|b\n-|-\nc|d|"],
   ["fenced_code_block", "~~~\na \t\n~~~"],
+  ["html_block", "<div b="],
   ["block_quote", "> a\n>"],
   ["list", "-"],
   ["list", "- a\n\n- [x] b"],
@@ -146,6 +351,15 @@ for (const [type, block] of [
   });
 }
 
+test("An opening quote makes trailing spaces and tabs part of the attribute value", () => {
+  const root = createParser().parse('<div b= \t>\n<div b="x \t').rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root.descendantsOfType("attribute").map((node) => node.text),
+    ["b=", 'b="x \t'],
+  );
+});
+
 for (const [name, space] of [
   ["vertical tab", "\v"],
   ["form feed", "\f"],
@@ -153,7 +367,6 @@ for (const [name, space] of [
   for (const [owner, source, type] of [
     ["a checkbox", `- [x]${space}a`, "task_checked"],
     ["an opening task bracket", `- [${space}] a`, "task_unchecked"],
-    ["a table alignment", `a\n-${space}`, "table_alignment"],
     ["the parenthesis of a link", `[a](${space}u)`, "link_destination"],
     ["the name of a tag", `x <a${space}b>`, "inline_html"],
   ]) {
@@ -163,4 +376,221 @@ for (const [name, space] of [
       assert.equal(root.descendantsOfType(type).length, 1);
     });
   }
+
+  test(`A ${name} is trimmed only at the edges of paragraph and Setext content`, () => {
+    const parser = createParser();
+    const body = `a${space}b${space}\n${space}c`;
+    for (const [type, suffix] of [
+      ["paragraph", ""],
+      ["setext_heading", "\n==="],
+    ]) {
+      const source = `${space} ${body} ${space}${suffix}\n# next`;
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false);
+      const [block, next] = root.namedChildren;
+      assert.equal(block.type, type);
+      assert.equal(block.startIndex, 2);
+      assert.equal(next.type, "atx_heading");
+      assert.deepEqual(
+        block.descendantsOfType("text").map((node) => node.text),
+        [`a${space}b${space}`, `${space}c`],
+      );
+    }
+  });
+
+  test(`Quote markers after a ${name} line belong to the container of the paragraph`, () => {
+    const parser = createParser();
+    const marker = "block_quote_marker";
+    for (const { source, children } of [
+      {
+        source: `> ${space}\n> a`,
+        children: [marker, marker, "paragraph"],
+      },
+      {
+        source: `> > ${space}\n> > a`,
+        children: [marker, marker, marker, "paragraph"],
+      },
+      {
+        source: `> - ${space}\n>   a`,
+        children: ["list_marker", marker, "paragraph"],
+      },
+      {
+        source: `> - ${space}\n>   [ ] a`,
+        children: ["list_marker", marker, "task_unchecked", "paragraph"],
+      },
+      {
+        source: `> [b]: /u\n> ${space}\n> a`,
+        children: [
+          marker,
+          "link_reference_definition",
+          marker,
+          marker,
+          "paragraph",
+        ],
+      },
+    ]) {
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false, source);
+      const [paragraph] = root.descendantsOfType("paragraph");
+      assert.equal(paragraph.text, "a", source);
+      assert.deepEqual(
+        paragraph.parent?.namedChildren.map((node) => node.type),
+        children,
+        source,
+      );
+    }
+  });
+
+  test(`A ${name} on a line by itself prevents a Setext heading without separating paragraphs`, () => {
+    const source = `a\n${space}\nb\n===\n\nc\n${space}\n---`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.namedChildren.map((node) => [node.type, node.text]),
+      [
+        ["paragraph", `a\n${space}\nb\n===`],
+        ["paragraph", "c"],
+        ["thematic_break", "---"],
+      ],
+    );
+  });
+
+  test(`A ${name} is trimmed from fence info but remains in code`, () => {
+    const source = `~~~${space} js${space}x ${space}\n${space}a${space}\n~~~\n~~~${space}\n~~~`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root
+        .descendantsOfType(["info_string", "code_text"])
+        .map((node) => node.text),
+      [`js${space}x`, `${space}a${space}`],
+    );
+  });
+
+  test(`A ${name} after a complete tag permits a type 7 HTML block`, () => {
+    const source = `<a>${space}\nb\n\nx\n</a>${space}\ny`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.namedChildren.map((node) => [node.type, node.text]),
+      [
+        ["html_block", `<a>${space}\nb`],
+        ["paragraph", `x\n</a>${space}\ny`],
+      ],
+    );
+    assert.deepEqual(
+      root.descendantsOfType("html_text").map((node) => node.text),
+      [space, "b"],
+    );
+  });
+
+  test(`A ${name} counts as cell content on either side of a pipe`, () => {
+    const source = `| ${space}a${space} |${space}\n|-|-|\n|${space}\n|b| ${space} |`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.descendantsOfType("table_cell").map((node) => node.text),
+      [`${space}a${space}`, space, space, "b", space],
+    );
+  });
+
+  test(`A ${name} cannot pad a table delimiter`, () => {
+    const parser = createParser();
+    for (const source of [`a\n-${space}`, `a|b\n-|${space}-`]) {
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false);
+      assert.deepEqual(
+        root.namedChildren.map((node) => node.type),
+        ["paragraph"],
+      );
+    }
+  });
+
+  test(`A ${name} separates definition fields and is excluded at the end of a definition`, () => {
+    const single = `[a]:${space}/u${space}"t"`;
+    const split = `[b]:${space}\n> ${space}/v${space}\n> ${space}'s'`;
+    const source = `> ${single}${space}\n> ${split}${space}\n> [c]: /w${space}\n    [a] [b] [c]`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    const definitions = root.descendantsOfType("link_reference_definition");
+    assert.deepEqual(
+      definitions.map((node) => [
+        node.text,
+        node.childForFieldName("destination")?.text,
+        node.childForFieldName("title")?.text,
+      ]),
+      [
+        [single, "/u", "t"],
+        [split, "/v", "s"],
+        ["[c]: /w", "/w", undefined],
+      ],
+    );
+    const [quote] = root.namedChildren;
+    assert.equal(quote.type, "block_quote");
+    assert.deepEqual(
+      quote.descendantsOfType("link").map((node) => node.text),
+      ["[a]", "[b]", "[c]"],
+    );
+  });
+
+  test(`A ${name} on its own line after a definition starts a paragraph`, () => {
+    const source = `[a]: /u${space}\n${space}\n# b`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.namedChildren.map((node) => [node.type, node.text]),
+      [
+        ["link_reference_definition", "[a]: /u"],
+        ["paragraph", space],
+        ["atx_heading", "# b"],
+      ],
+    );
+    assert.equal(root.namedChildren[1].childCount, 0);
+  });
 }
+
+test("Only non-whitespace content on the first line starts a footnote body", () => {
+  const source = "[^a]: \v\f\n\n[^b]: \fbody\v\n\n[^a] [^b]";
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root
+      .descendantsOfType(["footnote_definition", "footnote_reference"])
+      .map((node) => node.text),
+    ["[^b]: \fbody", "[^b]"],
+  );
+  assert.equal(
+    root.descendantsOfType("footnote_definition")[0].lastNamedChild?.text,
+    "body",
+  );
+});
+
+test("reference labels, destinations and titles separate escaped punctuation", () => {
+  const root = createParser().parse('[a\\]b]: a\\)b "a\\"b"\n').rootNode;
+  assert.equal(root.hasError, false);
+  const [definition] = root.descendantsOfType("link_reference_definition");
+  assert.deepEqual(
+    definition.childrenForFieldName("label").map((n) => n.text),
+    ["a", "\\]", "b"],
+  );
+  assert.deepEqual(
+    definition.childForFieldName("destination")?.children.map((n) => n.text),
+    ["a", "\\)", "b"],
+  );
+  assert.deepEqual(
+    definition.childrenForFieldName("title").map((n) => n.text),
+    ["a", '\\"', "b"],
+  );
+});
+
+test("a UTF-16 buffer boundary inside link text preserves the complete character", () => {
+  const parser = createParser();
+  const source = '[a😀\\]b]: a😀\\)b "a😀\\"b"\n';
+  const index = source.indexOf("😀");
+  for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {
+    const root = parser.parse(source, null, { bufferSize }).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(root.descendantsOfType("syntax_issue"), []);
+    assert.equal(root.descendantForIndex(index).text, "a😀");
+  }
+});

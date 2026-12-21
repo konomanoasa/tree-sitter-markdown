@@ -14,10 +14,10 @@ function append(ranges, first, last) {
 }
 
 const properties = {
+  Decimal_Number: [],
+  Letter: [],
   Punctuation: [],
   Space_Separator: [],
-  Letter: [],
-  Decimal_Number: [],
 };
 let first;
 for (const line of await records(data.sources[0])) {
@@ -28,10 +28,10 @@ for (const line of await records(data.sources[0])) {
     continue;
   }
   const start = name.endsWith(", Last>") ? first : code;
+  if (category === "Nd") append(properties.Decimal_Number, start, code);
+  if (category.startsWith("L")) append(properties.Letter, start, code);
   if (category.startsWith("P")) append(properties.Punctuation, start, code);
   if (category === "Zs") append(properties.Space_Separator, start, code);
-  if (category.startsWith("L")) append(properties.Letter, start, code);
-  if (category === "Nd") append(properties.Decimal_Number, start, code);
 }
 
 const mappings = [];

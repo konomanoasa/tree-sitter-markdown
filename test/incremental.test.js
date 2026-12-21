@@ -23,17 +23,18 @@ function point(source, index) {
   return { row: lines.length - 1, column: lines.at(-1).length };
 }
 
-function applyEdit(parser, tree, source, at, oldText, newText) {
-  assert.equal(source.slice(at, at + oldText.length), oldText);
-  const next =
-    source.slice(0, at) + newText + source.slice(at + oldText.length);
+function applyEdit(parser, tree, source, startIndex, remove, insert) {
+  const oldEndIndex = startIndex + remove.length;
+  const newEndIndex = startIndex + insert.length;
+  assert.equal(source.slice(startIndex, oldEndIndex), remove);
+  const next = source.slice(0, startIndex) + insert + source.slice(oldEndIndex);
   tree.edit({
-    startIndex: at,
-    oldEndIndex: at + oldText.length,
-    newEndIndex: at + newText.length,
-    startPosition: point(source, at),
-    oldEndPosition: point(source, at + oldText.length),
-    newEndPosition: point(next, at + newText.length),
+    startIndex,
+    oldEndIndex,
+    newEndIndex,
+    startPosition: point(source, startIndex),
+    oldEndPosition: point(source, oldEndIndex),
+    newEndPosition: point(next, newEndIndex),
   });
   const edited = parser.parse(next, tree);
   const fresh = createParser().parse(next);
@@ -43,7 +44,7 @@ function applyEdit(parser, tree, source, at, oldText, newText) {
   return { source: next, tree: edited };
 }
 
-function checkEdit(before, at, removed, inserted) {
+function checkEdit(before, startIndex, remove, insert) {
   const parser = createParser();
   const initial = parser.parse(before);
   assert.equal(initial.rootNode.hasError, false);
@@ -51,15 +52,20 @@ function checkEdit(before, at, removed, inserted) {
     parser,
     initial,
     before,
-    at,
-    removed,
-    inserted,
+    startIndex,
+    remove,
+    insert,
   );
-  applyEdit(parser, tree, source, at, inserted, removed);
+  applyEdit(parser, tree, source, startIndex, insert, remove);
 }
 
-for (const [name, source, at, removed, inserted] of [
+for (const [name, source, startIndex, remove, insert] of [
   ["Split a paragraph between multibyte characters", "あい", 1, "", "\n\n"],
+  ["Add content to a whitespace-only paragraph", "\v\f\n# b", 1, "", "a"],
+  ["Make a Setext content line whitespace only", "a\n\fb\n===", 3, "b", ""],
+  ["Extend a quoted paragraph over a form feed", "> a\n> \f", 7, "", "b"],
+  ["End a type 7 HTML block opener with text", "<a>\v\nb", 4, "", "x"],
+  ["Invalidate a table delimiter with a form feed", "a|b\n-|-", 6, "", "\f"],
   ["Separate Setext underline into a thematic break", "a\n---", 2, "", "\n"],
   ["Make a quote continuation lazy", "> *a\n> b*", 5, "> ", ""],
   [
@@ -74,21 +80,75 @@ for (const [name, source, at, removed, inserted] of [
   ["Split emphasis across two block quotes", "> *a\n> b*", 5, "", "\n"],
   ["Add a definition after a shortcut reference", "[a]", 3, "", "\n\n[a]: /u"],
   ["Indent a definition into a code block", "[a]\n\n[a]: /u", 5, "", "    "],
+  [
+    "Move a trailing form feed from a definition to the line above a Setext underline",
+    "[a]: /u\f\n===\n\n[a]",
+    7,
+    "",
+    "\n",
+  ],
+  ["Omit the quote marker after a definition", "> [x]: /u\n>   b", 10, ">", ""],
+  [
+    "Omit the quote marker on a second definition",
+    "> [a]: /u\n> [b]: /v\n\n[b]",
+    10,
+    ">",
+    "",
+  ],
   ["Rename a definition before its use", "[a]: /u\n\n[a]", 1, "a", "b"],
   ["Rename a definition after its use", "[a]\n\n[a]: /u", 6, "a", "b"],
   ["Resolve a footnote in an earlier paragraph", "a[^n]", 5, "", "\n\n[^n]: b"],
   ["Rename a footnote before its use", "[^n]: a\n\nb[^n]", 2, "n", "b"],
   ["Remove a footnote after its use", "[^a]\n\n[^a]: b", 6, "[^a]: b", ""],
   [
-    "Give a footnote reference an explicit target",
-    "[^x]\n\n[^x]: b",
-    4,
+    "Replace a shortcut and footnote with text and an inline link",
+    "[a][^m]\n\n[a]: /a\n[^m]: note",
+    7,
     "",
     "(u)",
   ],
   ["Continue a footnote after a hard break", "[^x]: a\nb", 7, "", "  "],
   ["Close a fence before a heading", "~~~\nx\n# z", 6, "", "~~~\n"],
+  ["Complete an inline tag", "a <i id='x'", 11, "", ">"],
+  ["Close a multiline attribute before a tag", '<div a="x\n<b>', 9, "", '">'],
+  ["Give an attribute a value on the next line", "> <div a\n> b>", 11, "", "="],
+  ["Complete a tag across a quote marker", "> <script\n> ]", 12, "]", ">"],
+  ["Remove the value after a line break", "> <div b= \n> x>", 13, "x", ""],
+  ["Break the end tag opener", "a </i>", 3, "/", ""],
+  ["Remove the slash from a self-closing inline tag", "a <i/>", 4, "/", ""],
+  ["Break a declaration opener", "a <!D x>", 3, "!", ""],
+  ["Turn a generic declaration into a DOCTYPE", "a <!D html>", 5, "", "OCTYPE"],
+  [
+    "Change the role of a quoted DOCTYPE identifier",
+    '<!DOCTYPE html SYSTEM "id">',
+    15,
+    "SYSTEM",
+    "PUBLIC",
+  ],
+  ["Separate an instruction close", "a <?p?>", 6, "", " "],
+  ["Break the CDATA opener", "a <![CDATA[x]]>", 4, "[", ""],
+  ["Remove the last CDATA bracket", "<![CDATA[x]]>", 11, "]", ""],
+  ["Expose HTML after closing a comment", "<!--\n<i>\n-->\n", 5, "", "-->"],
+  ["Move a multiline comment into a paragraph", "<!--a\nb-->", 0, "", "x "],
+  ["Split attribute text at a reference", '<div b="a\nb">', 10, "", "&amp;"],
+  ["End an HTML block inside a quoted value", '<div b="a\nb">', 10, "", "\n"],
+  [
+    "Make a script body ordinary block HTML",
+    "<script>\n<i>\n</script>",
+    1,
+    "script",
+    "div",
+  ],
   ["Turn a paragraph into a two-column table", "a | b\n--- |", 11, "", " ---"],
+  ["Center the first table column", "a|b\n:---|--", 8, "", ":"],
+  [
+    "Add an extra column under a lazy list header",
+    "- a\n |b|c\n  -|-",
+    15,
+    "",
+    "|-",
+  ],
+  ["Turn a numbered task into ordinary text", "12) [x] a", 2, ")", ""],
   ["Nest the second list item", "- one\n- two", 6, "", "  "],
   [
     "Continue an item across a quoted blank line",
@@ -100,6 +160,8 @@ for (const [name, source, at, removed, inserted] of [
   ["End a list after a padded heading", "- # a # \t\n\n- b", 11, "- ", ""],
   ["Complete emphasis", "*abc", 4, "", "*"],
   ["Close an inline expression around emphasis", "$*x*", 4, "", "$"],
+  ["Complete math after a lone backtick", "$`a`b$", 5, "", "`"],
+  ["Escape the closing backtick of inline math", "$`a`$", 3, "", "\\"],
   ["Make math into a code span", "$`x`$", 0, "$", ""],
   ["Extend display math over a heading", "$$\n# x\n\na", 7, "", "$$\n"],
   ["Open display math inside a quote", "> $$\n> x\n> $", 12, "", "$"],
@@ -124,7 +186,33 @@ for (const [name, source, at, removed, inserted] of [
     "\n\n[a]: /u",
   ],
   ["Uncheck a task", "- [x] one", 3, "x", " "],
+  [
+    "Replace a reference name with hexadecimal digits",
+    "&amp;",
+    1,
+    "amp",
+    "#x41",
+  ],
+  ["Change a decimal reference to hexadecimal", "&#65;", 2, "", "x"],
+  ["Remove the semicolon of a numeric reference", "a &#65; b", 6, ";", ""],
+  [
+    "Complete an email address with a character reference",
+    "a&#64b.c",
+    5,
+    "",
+    ";",
+  ],
   ["Start a task on a quoted continuation", "> -\n>   x", 8, "", "[x] "],
+  [
+    "Separate a checkbox from the first paragraph",
+    "- \v\n  [ ] a",
+    4,
+    "",
+    "\n",
+  ],
+  ["Add text before a quoted checkbox", "> - \f\n>   [x] a", 5, "", "b"],
+  ["Split a checkbox across quote lines", "> - [x] a", 5, "x", "\n>   "],
+  ["Turn a checkbox LF into CRLF", "- [\n  ] a", 3, "", "\r"],
   ["Turn a task into a Setext heading", "- [ ] a", 7, "", "\n  ---"],
   [
     "Move the task body to another line",
@@ -135,6 +223,14 @@ for (const [name, source, at, removed, inserted] of [
   ],
   ["Join a definition to a table", "[a]: /u\n\nb|c\n-|-\n\n[a]", 8, "\n", ""],
   ["Close an outer link around a bare URL", "[ http://a.b ]", 14, "", "(u)"],
+  ["Restore strike markers inside a link", "[ (www.a.b~x~( ]", 16, "", "(u)"],
+  [
+    "Resolve a reference around a URL containing a code span",
+    "[ www.a.b`x`z][r]",
+    17,
+    "",
+    "\n\n[r]: /u",
+  ],
   ["Invalidate a nested link", "[a [b](c) [d] e](f)", 8, ")", ""],
   ["Join the last two XMPP resource parts", "xmpp:a@b.c/d/e", 12, "/", "@"],
   ["Change domain letters to a symbol", "https://例え.テスト", 8, "例え", "😀"],
@@ -154,8 +250,44 @@ for (const [name, source, at, removed, inserted] of [
   ],
 ]) {
   test(`${name} and undo the edit`, () =>
-    checkEdit(source, at, removed, inserted));
+    checkEdit(source, startIndex, remove, insert));
 }
+
+test("Add a matching backtick run beyond a scanner queue and undo the edit", () => {
+  const escapeCount = 600;
+  const padding = "\\*".repeat(escapeCount);
+  const source = `\`x ${padding}\`\`a ${padding}x`;
+  checkEdit(source, source.length, "", "``");
+});
+
+test("A footnote definition changes only the paragraph without an inline target", () => {
+  const parser = createParser();
+  const initial = "[a][^m](u)\n\n[a][^m]\n\n[a]: /a";
+  const definition = "\n[^m]: note";
+  let source = initial;
+  let tree = parser.parse(source);
+  assert.equal(tree.rootNode.hasError, false);
+  const first = snapshot(tree.rootNode.firstNamedChild);
+  for (const [remove, insert, notes] of [
+    ["", definition, 1],
+    [definition, "", 0],
+  ]) {
+    ({ source, tree } = applyEdit(
+      parser,
+      tree,
+      source,
+      initial.length,
+      remove,
+      insert,
+    ));
+    assert.deepEqual(snapshot(tree.rootNode.firstNamedChild), first, source);
+    assert.equal(
+      tree.rootNode.descendantsOfType("footnote_reference").length,
+      notes,
+      source,
+    );
+  }
+});
 
 test("Editing an alert, math and a footnote updates both an image and a table", () => {
   const parser = createParser();
@@ -172,9 +304,16 @@ test("Editing an alert, math and a footnote updates both an image and a table", 
     { before: "[!TIP]", after: "> [!TIP]", alerts: 1, notes: 0, math: 2 },
     { before: "[^other]:", after: "[^n]:", alerts: 1, notes: 2, math: 2 },
   ]) {
-    const at = source.indexOf(before);
-    assert.ok(at >= 0);
-    ({ source, tree } = applyEdit(parser, tree, source, at, before, after));
+    const startIndex = source.indexOf(before);
+    assert.ok(startIndex >= 0);
+    ({ source, tree } = applyEdit(
+      parser,
+      tree,
+      source,
+      startIndex,
+      before,
+      after,
+    ));
     const root = tree.rootNode;
     assert.equal(root.descendantsOfType("alert").length, alerts);
     assert.equal(root.descendantsOfType("footnote_reference").length, notes);
@@ -205,9 +344,16 @@ test("Fence, table and terminal definition edits preserve the untouched heading"
     { before: "-|", after: "-|-", links: 0, tables: 1 },
     { before: "[z]:", after: "[x]:", links: 1, tables: 1 },
   ]) {
-    const at = source.indexOf(before);
-    assert.ok(at >= 0);
-    ({ source, tree } = applyEdit(parser, tree, source, at, before, after));
+    const startIndex = source.indexOf(before);
+    assert.ok(startIndex >= 0);
+    ({ source, tree } = applyEdit(
+      parser,
+      tree,
+      source,
+      startIndex,
+      before,
+      after,
+    ));
     const root = tree.rootNode;
     assert.deepEqual(
       root.namedChildren[0].namedChildren.map((n) => n.id),
@@ -219,62 +365,62 @@ test("Fence, table and terminal definition edits preserve the untouched heading"
   }
 });
 
-for (const { name, source, at, removed, inserted } of [
+for (const { name, source, startIndex, remove, insert } of [
   {
     name: "Widening a delimiter row",
     source: "a\nb\n\n# c\n\n# d",
-    at: 2,
-    removed: "b",
-    inserted: "-|-",
+    startIndex: 2,
+    remove: "b",
+    insert: "-|-",
   },
   {
     name: "Lengthening a fence",
     source: "~~~\na\n~~~\n\n# b\n\n# c",
-    at: 0,
-    removed: "~~~\na\n~~~",
-    inserted: "~~~~\na\n~~~~",
+    startIndex: 0,
+    remove: "~~~\na\n~~~",
+    insert: "~~~~\na\n~~~~",
   },
   {
     name: "Quoting the text of an item",
     source: "- a\n\n# b\n\n# c",
-    at: 2,
-    removed: "",
-    inserted: "> ",
+    startIndex: 2,
+    remove: "",
+    insert: "> ",
   },
   {
     name: "Typing at the end of a heading",
     source: "# aa\n# bb\n# cc\n# dd\n",
-    at: 9,
-    removed: "",
-    inserted: "b",
+    startIndex: 9,
+    remove: "",
+    insert: "b",
   },
   {
     name: "Typing at the end of a row",
     source: "aa|bb\n--|--\ncc|dd\nee|ff",
-    at: 17,
-    removed: "",
-    inserted: "d",
+    startIndex: 17,
+    remove: "",
+    insert: "d",
   },
   {
     name: "Typing in a nested item",
     source: "- aa\n  - bb\n  - cc\n- dd",
-    at: 11,
-    removed: "",
-    inserted: "b",
+    startIndex: 11,
+    remove: "",
+    insert: "b",
   },
   {
     name: "Typing in a task before any link",
     source: "- [ ] aa\n- [ ] bb\n- [ ] cc",
-    at: 8,
-    removed: "",
-    inserted: "a",
+    startIndex: 8,
+    remove: "",
+    insert: "a",
   },
   {
     name: "Adding an item",
     source: "- aa\n- bb\n- cc\n- dd",
-    at: 4,
-    removed: "",
-    inserted: "\n- a",
+    startIndex: 4,
+    remove: "",
+    insert: "\n- a",
   },
 ]) {
   test(`${name} reuses the last text`, () => {
@@ -283,31 +429,41 @@ for (const { name, source, at, removed, inserted } of [
     const lastText = (tree) =>
       tree.rootNode.descendantsOfType("text").at(-1).id;
     const expected = lastText(initial);
-    const { tree } = applyEdit(parser, initial, source, at, removed, inserted);
+    const { tree } = applyEdit(
+      parser,
+      initial,
+      source,
+      startIndex,
+      remove,
+      insert,
+    );
     assert.equal(lastText(tree), expected);
   });
 }
 
-for (const { name, source, at, removed, inserted } of [
+const quoteDepth = 1200;
+const nestedQuotes = ">".repeat(quoteDepth);
+
+for (const { name, source, startIndex, remove, insert } of [
   {
     name: "Removing quotes beyond the scanner capacity",
-    source: `> a\n\n${">".repeat(1200)}b\n\n*c*`,
-    at: 5,
-    removed: ">".repeat(1200),
-    inserted: ">",
+    source: `> a\n\n${nestedQuotes}b\n\n*c*`,
+    startIndex: 5,
+    remove: nestedQuotes,
+    insert: ">",
   },
   {
     name: "Completing a surrogate pair",
     source: "a\ud83d\n\n*b*",
-    at: 2,
-    removed: "",
-    inserted: "\ude00",
+    startIndex: 2,
+    remove: "",
+    insert: "\ude00",
   },
 ]) {
   test(`${name} repairs the tree`, () => {
     const parser = createParser();
     const tree = parser.parse(source);
     assert.equal(tree.rootNode.hasError, true);
-    applyEdit(parser, tree, source, at, removed, inserted);
+    applyEdit(parser, tree, source, startIndex, remove, insert);
   });
 }

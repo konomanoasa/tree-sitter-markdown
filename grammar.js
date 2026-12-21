@@ -12,10 +12,22 @@ const math = ($, body) =>
     field("closing", alias($._math_close, $.math_delimiter)),
   );
 
+const linkPart = ($, leaf) => choice(leaf, $.backslash_escape);
+
+const htmlBody = ($, text, ...closing) =>
+  seq(repeat(choice(text, $._html_gap)), choice(seq(...closing), $._html_stop));
+
+const quotedHtml = ($, ...content) =>
+  choice(
+    ...[alias($._double_quote, '"'), alias($._single_quote, "'")].map((quote) =>
+      seq(quote, repeat(choice(...content, $._html_gap)), optional(quote)),
+    ),
+  );
+
 const title = ($, open, opening, close = open, closing = opening) =>
   seq(
     alias(open, opening),
-    repeat(part($, "title", $.link_title)),
+    repeat(part($, "title", linkPart($, $.link_title))),
     alias(close, closing),
   );
 
@@ -33,6 +45,7 @@ export default grammar({
     $._list,
     $._item,
     $._task,
+    $.list_number,
     $.list_marker,
     $.task_checked,
     $.task_unchecked,
@@ -52,12 +65,36 @@ export default grammar({
     $._newline,
     $._html,
     $.html_text,
+    $._html_gap_space,
+    $._html_stop,
+    $._slash,
+    $._question,
+    $.tag_name,
+    $.attribute_name,
+    $._attribute_name_before_equals,
+    $._equals,
+    $._equals_without_value,
+    $.attribute_text,
+    $._comment_open,
+    $.comment_text,
+    $._comment_close,
+    $.processing_target,
+    $.processing_text,
+    $.declaration_keyword,
+    $.declaration_text,
+    $.doctype_keyword,
+    $.doctype_name,
+    $._doctype_public,
+    $._doctype_system,
+    $.doctype_identifier_text,
+    $.cdata_keyword,
+    $.cdata_text,
     $._table,
     $._delimiters,
     $._row,
     $._cell,
     $._pipe,
-    $.table_alignment,
+    $.table_delimiter,
     $._paragraph,
     $._setext,
     $.setext_underline,
@@ -74,13 +111,18 @@ export default grammar({
     $._close_label,
     $.link_label,
     $._colon,
-    $.link_destination,
+    $.destination_text,
     $.text,
     $.soft_line_break,
     $.hard_line_break,
     $.backslash_escape,
-    $.character_reference,
-    $.inline_html,
+    $._character_reference,
+    $._decimal_reference,
+    $._lower_hex_reference,
+    $._upper_hex_reference,
+    $.reference_name,
+    $.reference_digits,
+    $._semicolon,
     $._lt,
     $._gt,
     $.uri,
@@ -165,7 +207,12 @@ export default grammar({
         $._close_list,
       ),
     _item_start: ($) =>
-      seq($._item, $.list_marker, repeat(choice($._blank, $._quote_line))),
+      seq(
+        $._item,
+        optional($.list_number),
+        $.list_marker,
+        repeat(choice($._blank, $._quote_line)),
+      ),
     list_item: ($) =>
       seq(
         $._item_start,
@@ -176,7 +223,12 @@ export default grammar({
       seq(
         $._item_start,
         $._task,
-        choice($.task_checked, $.task_unchecked),
+        alias($._open_label, "["),
+        choice(
+          $.task_checked,
+          seq($.task_unchecked, repeat($.block_quote_marker)),
+        ),
+        alias($._close_label, "]"),
         repeat($._block),
         $._close_item,
       ),
@@ -192,8 +244,22 @@ export default grammar({
     table_header: ($) => seq($._table, repeat1($._table_part)),
     _table_part: ($) => choice(alias($._pipe, "|"), $.table_cell),
     table_cell: ($) => seq($._cell, repeat($._inline), $._end),
-    table_delimiter_row: ($) =>
-      repeat1(choice(alias($._pipe, "|"), $.table_alignment, $._more)),
+    table_delimiter_row: ($) => {
+      const pipe = alias($._pipe, "|");
+      const separator = seq(pipe, optional($._more));
+      return seq(
+        optional(separator),
+        $.table_alignment,
+        repeat(seq(separator, $.table_alignment)),
+        optional(pipe),
+      );
+    },
+    table_alignment: ($) =>
+      seq(
+        optional(alias($._colon, ":")),
+        $.table_delimiter,
+        optional(alias($._colon, ":")),
+      ),
     table_row: ($) => repeat1($._table_part),
     _line_prefix: ($) => seq($._newline, repeat($.block_quote_marker)),
     _code_continuation: ($) => line($, $.code_text),
@@ -220,9 +286,159 @@ export default grammar({
         ),
       ),
     html_block: ($) =>
-      seq($._html, $.html_text, repeat(line($, $.html_text)), $._end),
+      seq(
+        $._html,
+        repeat1(
+          choice(
+            $._html_markup,
+            $.html_text,
+            $.character_reference,
+            $._html_gap,
+          ),
+        ),
+        $._end,
+      ),
+    inline_html: ($) => $._html_markup,
+    _html_markup: ($) =>
+      choice(
+        $.start_tag,
+        $.end_tag,
+        $.comment,
+        $.processing_instruction,
+        $.declaration,
+        $.doctype,
+        $.cdata_section,
+      ),
+    _html_gap: ($) => choice($._split, $._html_gap_space),
+    start_tag: ($) =>
+      seq(
+        alias($._lt, "<"),
+        field("name", $.tag_name),
+        repeat(choice($.attribute, $._html_gap)),
+        choice(
+          seq(optional(alias($._slash, "/")), alias($._gt, ">")),
+          $._html_stop,
+        ),
+      ),
+    end_tag: ($) =>
+      seq(
+        alias($._lt, "<"),
+        alias($._slash, "/"),
+        field("name", $.tag_name),
+        repeat($._html_gap),
+        choice(alias($._gt, ">"), $._html_stop),
+      ),
+    attribute: ($) =>
+      choice(
+        field("name", $.attribute_name),
+        seq(
+          field(
+            "name",
+            alias($._attribute_name_before_equals, $.attribute_name),
+          ),
+          repeat($._html_gap),
+          choice(
+            alias($._equals_without_value, "="),
+            seq(
+              alias($._equals, "="),
+              repeat($._html_gap),
+              field("value", $.attribute_value),
+            ),
+          ),
+        ),
+      ),
+    attribute_value: ($) =>
+      prec.right(
+        choice(
+          quotedHtml($, $.attribute_text, $.character_reference),
+          seq(
+            choice($.attribute_text, $.character_reference),
+            repeat(choice($.attribute_text, $.character_reference, $._more)),
+          ),
+        ),
+      ),
+    comment: ($) =>
+      seq(
+        alias($._comment_open, "<!--"),
+        htmlBody($, $.comment_text, alias($._comment_close, "-->")),
+      ),
+    processing_instruction: ($) =>
+      seq(
+        alias($._lt, "<"),
+        alias($._question, "?"),
+        optional($.processing_target),
+        htmlBody(
+          $,
+          $.processing_text,
+          alias($._question, "?"),
+          alias($._gt, ">"),
+        ),
+      ),
+    declaration: ($) =>
+      seq(
+        alias($._lt, "<"),
+        alias($._bang, "!"),
+        $.declaration_keyword,
+        htmlBody($, $.declaration_text, alias($._gt, ">")),
+      ),
+    doctype: ($) =>
+      seq(
+        alias($._lt, "<"),
+        alias($._bang, "!"),
+        $.doctype_keyword,
+        repeat($._html_gap),
+        optional($._doctype_head),
+        repeat(seq($.declaration_text, repeat($._html_gap))),
+        choice(alias($._gt, ">"), $._html_stop),
+      ),
+    _doctype_head: ($) =>
+      seq(
+        field("name", $.doctype_name),
+        repeat($._html_gap),
+        optional($._doctype_external),
+      ),
+    _doctype_external: ($) =>
+      choice(
+        seq(
+          alias($._doctype_system, $.doctype_keyword),
+          repeat($._html_gap),
+          optional($._system_identifier),
+        ),
+        seq(
+          alias($._doctype_public, $.doctype_keyword),
+          repeat($._html_gap),
+          optional(seq($._public_identifier, optional($._system_identifier))),
+        ),
+      ),
+    _public_identifier: ($) =>
+      seq(
+        field("public_identifier", $.doctype_identifier),
+        repeat($._html_gap),
+      ),
+    _system_identifier: ($) =>
+      seq(
+        field("system_identifier", $.doctype_identifier),
+        repeat($._html_gap),
+      ),
+    doctype_identifier: ($) =>
+      prec.right(quotedHtml($, $.doctype_identifier_text)),
+    cdata_section: ($) =>
+      seq(
+        alias($._lt, "<"),
+        alias($._bang, "!"),
+        alias($._open_label, "["),
+        $.cdata_keyword,
+        alias($._open_label, "["),
+        htmlBody(
+          $,
+          $.cdata_text,
+          alias($._close_label, "]"),
+          alias($._close_label, "]"),
+          alias($._gt, ">"),
+        ),
+      ),
     thematic_break: ($) => seq($._break, $._break_marker),
-    paragraph: ($) => seq($._paragraph, repeat1($._inline), $._end),
+    paragraph: ($) => seq($._paragraph, repeat($._inline), $._end),
     setext_heading: ($) =>
       seq(
         $._setext,
@@ -273,6 +489,24 @@ export default grammar({
         $.extended_autolink,
       ),
     _split: ($) => choice($.block_quote_marker, $._more),
+    character_reference: ($) =>
+      seq(
+        choice(
+          seq(
+            alias($._character_reference, "&"),
+            field("name", $.reference_name),
+          ),
+          seq(
+            choice(
+              alias($._decimal_reference, "&#"),
+              alias($._lower_hex_reference, "&#x"),
+              alias($._upper_hex_reference, "&#X"),
+            ),
+            field("digits", $.reference_digits),
+          ),
+        ),
+        alias($._semicolon, ";"),
+      ),
     autolink: ($) =>
       seq(alias($._lt, "<"), choice($.uri, $.email_address), alias($._gt, ">")),
     inline_math: ($) => math($, $.math_text),
@@ -326,8 +560,14 @@ export default grammar({
         repeat($._split),
         optional(seq($._title, repeat($.block_quote_marker))),
       ),
-    _label: ($) =>
-      seq(field("label", $.link_label), repeat(part($, "label", $.link_label))),
+    _label: ($) => {
+      const label = linkPart($, $.link_label);
+      return seq(field("label", label), repeat(part($, "label", label)));
+    },
+    link_destination: ($) => {
+      const destination = linkPart($, $.destination_text);
+      return prec.right(seq(destination, repeat(choice(destination, $._more))));
+    },
     _destination: ($) =>
       choice(
         field("destination", $.link_destination),

@@ -154,6 +154,7 @@ for (const [file, users] of consumers)
 
 const steps = [];
 if (!extract) steps.push("npm run tree-sitter -- test-corpus --rebuild");
+steps.push("node-gyp build");
 steps.push(`node --test --test-concurrency=1 ${ordinary.sort().join(" ")}`);
 if (hasScanner) steps.push("node scripts/check-c.js --test");
 assert.equal(
@@ -175,8 +176,10 @@ function checkCorpus(file) {
   assert.match(file, /^corpus\/[a-z][a-z0-9_]*\.txt$/);
   const text = readFileSync(resolve(directory, file), "utf8");
   const header = text.split("\n", 1)[0];
-  assert.match(header, /^={18}[^=\r\n]*$/, file);
-  const divider = `---${header.slice(18)}`;
+  const headerPattern = /^={18}[^=\r\n]*$/m;
+  assert.match(header, headerPattern, file);
+  const suffix = header.slice(18);
+  const divider = `---${suffix}`;
   const sections = text.split(new RegExp(`^${RegExp.escape(header)}\\n`, "m"));
   assert.equal(sections.shift(), "", file);
   assert.equal(sections.length % 2, 0, file);
@@ -200,6 +203,11 @@ function checkCorpus(file) {
       .slice(split + 1)
       .join("\n")
       .trim();
+    assert.doesNotMatch(
+      suffix ? expected : sections[i + 1],
+      headerPattern,
+      `${label}: use one header suffix per file`,
+    );
     assert.equal(expected.length === 0, attrs.includes(":error"), label);
   }
 }

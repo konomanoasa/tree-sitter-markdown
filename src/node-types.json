@@ -82,6 +82,65 @@
     }
   },
   {
+    "type": "attribute",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "attribute_name",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "attribute_value",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "attribute_value",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "attribute_text",
+          "named": true
+        },
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "character_reference",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "atx_heading",
     "named": true,
     "fields": {
@@ -272,6 +331,55 @@
     }
   },
   {
+    "type": "cdata_section",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "cdata_keyword",
+          "named": true
+        },
+        {
+          "type": "cdata_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "character_reference",
+    "named": true,
+    "fields": {
+      "digits": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "reference_digits",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "reference_name",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "code_span",
     "named": true,
     "fields": {},
@@ -289,6 +397,121 @@
         },
         {
           "type": "code_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "comment",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "comment_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "declaration",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "declaration_keyword",
+          "named": true
+        },
+        {
+          "type": "declaration_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "doctype",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "doctype_name",
+            "named": true
+          }
+        ]
+      },
+      "public_identifier": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "doctype_identifier",
+            "named": true
+          }
+        ]
+      },
+      "system_identifier": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "doctype_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "declaration_text",
+          "named": true
+        },
+        {
+          "type": "doctype_keyword",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "doctype_identifier",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "doctype_identifier_text",
           "named": true
         }
       ]
@@ -450,6 +673,32 @@
     }
   },
   {
+    "type": "end_tag",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "tag_name",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "extended_autolink",
     "named": true,
     "fields": {},
@@ -560,14 +809,46 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "block_quote_marker",
           "named": true
         },
         {
+          "type": "cdata_section",
+          "named": true
+        },
+        {
+          "type": "character_reference",
+          "named": true
+        },
+        {
+          "type": "comment",
+          "named": true
+        },
+        {
+          "type": "declaration",
+          "named": true
+        },
+        {
+          "type": "doctype",
+          "named": true
+        },
+        {
+          "type": "end_tag",
+          "named": true
+        },
+        {
           "type": "html_text",
+          "named": true
+        },
+        {
+          "type": "processing_instruction",
+          "named": true
+        },
+        {
+          "type": "start_tag",
           "named": true
         }
       ]
@@ -592,6 +873,10 @@
         "required": false,
         "types": [
           {
+            "type": "backslash_escape",
+            "named": true
+          },
+          {
             "type": "link_label",
             "named": true
           }
@@ -601,6 +886,10 @@
         "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "backslash_escape",
+            "named": true
+          },
           {
             "type": "link_title",
             "named": true
@@ -703,6 +992,45 @@
     }
   },
   {
+    "type": "inline_html",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "cdata_section",
+          "named": true
+        },
+        {
+          "type": "comment",
+          "named": true
+        },
+        {
+          "type": "declaration",
+          "named": true
+        },
+        {
+          "type": "doctype",
+          "named": true
+        },
+        {
+          "type": "end_tag",
+          "named": true
+        },
+        {
+          "type": "processing_instruction",
+          "named": true
+        },
+        {
+          "type": "start_tag",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "inline_math",
     "named": true,
     "fields": {
@@ -757,6 +1085,10 @@
         "required": false,
         "types": [
           {
+            "type": "backslash_escape",
+            "named": true
+          },
+          {
             "type": "link_label",
             "named": true
           }
@@ -766,6 +1098,10 @@
         "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "backslash_escape",
+            "named": true
+          },
           {
             "type": "link_title",
             "named": true
@@ -849,6 +1185,25 @@
     }
   },
   {
+    "type": "link_destination",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
+          "type": "destination_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "link_reference_definition",
     "named": true,
     "fields": {
@@ -867,6 +1222,10 @@
         "required": true,
         "types": [
           {
+            "type": "backslash_escape",
+            "named": true
+          },
+          {
             "type": "link_label",
             "named": true
           }
@@ -876,6 +1235,10 @@
         "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "backslash_escape",
+            "named": true
+          },
           {
             "type": "link_title",
             "named": true
@@ -967,6 +1330,10 @@
         },
         {
           "type": "list_marker",
+          "named": true
+        },
+        {
+          "type": "list_number",
           "named": true
         },
         {
@@ -1112,6 +1479,29 @@
     }
   },
   {
+    "type": "processing_instruction",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
+        {
+          "type": "processing_target",
+          "named": true
+        },
+        {
+          "type": "processing_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "setext_heading",
     "named": true,
     "fields": {
@@ -1196,6 +1586,36 @@
         },
         {
           "type": "text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "start_tag",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "tag_name",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "attribute",
+          "named": true
+        },
+        {
+          "type": "block_quote_marker",
           "named": true
         }
       ]
@@ -1395,6 +1815,21 @@
     }
   },
   {
+    "type": "table_alignment",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "table_delimiter",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "table_cell",
     "named": true,
     "fields": {},
@@ -1479,7 +1914,7 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
         {
           "type": "table_alignment",
@@ -1571,6 +2006,10 @@
           "named": true
         },
         {
+          "type": "list_number",
+          "named": true
+        },
+        {
           "type": "math_block",
           "named": true
         },
@@ -1615,6 +2054,22 @@
     "named": false
   },
   {
+    "type": "&",
+    "named": false
+  },
+  {
+    "type": "&#",
+    "named": false
+  },
+  {
+    "type": "&#X",
+    "named": false
+  },
+  {
+    "type": "&#x",
+    "named": false
+  },
+  {
     "type": "'",
     "named": false
   },
@@ -1627,7 +2082,19 @@
     "named": false
   },
   {
+    "type": "-->",
+    "named": false
+  },
+  {
+    "type": "/",
+    "named": false
+  },
+  {
     "type": ":",
+    "named": false
+  },
+  {
+    "type": ";",
     "named": false
   },
   {
@@ -1635,7 +2102,19 @@
     "named": false
   },
   {
+    "type": "<!--",
+    "named": false
+  },
+  {
+    "type": "=",
+    "named": false
+  },
+  {
     "type": ">",
+    "named": false
+  },
+  {
+    "type": "?",
     "named": false
   },
   {
@@ -1655,6 +2134,14 @@
     "named": true
   },
   {
+    "type": "attribute_name",
+    "named": true
+  },
+  {
+    "type": "attribute_text",
+    "named": true
+  },
+  {
     "type": "atx_marker",
     "named": true
   },
@@ -1667,7 +2154,11 @@
     "named": true
   },
   {
-    "type": "character_reference",
+    "type": "cdata_keyword",
+    "named": true
+  },
+  {
+    "type": "cdata_text",
     "named": true
   },
   {
@@ -1680,6 +2171,34 @@
   },
   {
     "type": "code_text",
+    "named": true
+  },
+  {
+    "type": "comment_text",
+    "named": true
+  },
+  {
+    "type": "declaration_keyword",
+    "named": true
+  },
+  {
+    "type": "declaration_text",
+    "named": true
+  },
+  {
+    "type": "destination_text",
+    "named": true
+  },
+  {
+    "type": "doctype_identifier_text",
+    "named": true
+  },
+  {
+    "type": "doctype_keyword",
+    "named": true
+  },
+  {
+    "type": "doctype_name",
     "named": true
   },
   {
@@ -1707,14 +2226,6 @@
     "named": true
   },
   {
-    "type": "inline_html",
-    "named": true
-  },
-  {
-    "type": "link_destination",
-    "named": true
-  },
-  {
     "type": "link_label",
     "named": true
   },
@@ -1727,11 +2238,31 @@
     "named": true
   },
   {
+    "type": "list_number",
+    "named": true
+  },
+  {
     "type": "math_delimiter",
     "named": true
   },
   {
     "type": "math_text",
+    "named": true
+  },
+  {
+    "type": "processing_target",
+    "named": true
+  },
+  {
+    "type": "processing_text",
+    "named": true
+  },
+  {
+    "type": "reference_digits",
+    "named": true
+  },
+  {
+    "type": "reference_name",
     "named": true
   },
   {
@@ -1751,7 +2282,11 @@
     "named": true
   },
   {
-    "type": "table_alignment",
+    "type": "table_delimiter",
+    "named": true
+  },
+  {
+    "type": "tag_name",
     "named": true
   },
   {

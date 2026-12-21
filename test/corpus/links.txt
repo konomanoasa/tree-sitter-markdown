@@ -12,7 +12,8 @@ A definition after the shortcut stays at its source position
       (text)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)))
+    destination: (link_destination
+      (destination_text))))
 
 ==================
 An indented code block does not define a label
@@ -39,7 +40,8 @@ A preceding definition enables a shortcut
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (link
       (text))))
@@ -58,7 +60,9 @@ Inline links preserve nested brackets, escaped parentheses and titles
         (emphasis_delimiter)
         (text)
         (emphasis_delimiter))
-      destination: (link_destination)
+      destination: (link_destination
+        (destination_text)
+        (backslash_escape))
       title: (link_title))))
 
 ==================
@@ -93,11 +97,18 @@ An escaped quote inside a title and an escaped backslash before its end
   (paragraph
     (link
       (text)
-      destination: (link_destination)
-      title: (link_title)))
+      destination: (link_destination
+        (destination_text))
+      title: (link_title)
+      title: (backslash_escape)
+      title: (link_title)
+      title: (backslash_escape)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)
+    destination: (link_destination
+      (destination_text))
+    title: (link_title)
+    title: (backslash_escape)
     title: (link_title)))
 
 ==================
@@ -133,11 +144,13 @@ A caret can occur anywhere in an image description
   (paragraph
     (image
       (text)
-      destination: (link_destination))
+      destination: (link_destination
+        (destination_text)))
     (text)
     (image
       (text)
-      destination: (link_destination))))
+      destination: (link_destination
+        (destination_text)))))
 
 ==================
 An inner link still prevents an outer link after more brackets
@@ -151,7 +164,8 @@ An inner link still prevents an outer link after more brackets
     (text)
     (link
       (text)
-      destination: (link_destination))
+      destination: (link_destination
+        (destination_text)))
     (text)
     (soft_line_break)
     (text)
@@ -170,8 +184,10 @@ An image description can contain a link
     (image
       (link
         (text)
-        destination: (link_destination))
-      destination: (link_destination))))
+        destination: (link_destination
+          (destination_text)))
+      destination: (link_destination
+        (destination_text)))))
 
 ==================
 An image inside a link separates its marker, brackets and angle enclosed destination
@@ -179,6 +195,7 @@ An image inside a link separates its marker, brackets and angle enclosed destina
 ==================
 [![a](<image file>)](/page)
 ---
+
 0:0  - 0:27   document
 0:0  - 0:27     paragraph
 0:0  - 0:27       link
@@ -190,12 +207,14 @@ An image inside a link separates its marker, brackets and angle enclosed destina
 0:4  - 0:5            "]"
 0:5  - 0:6            "("
 0:6  - 0:7            "<"
-0:7  - 0:17           destination: link_destination `image file`
+0:7  - 0:17           destination: link_destination
+0:7  - 0:17             destination_text `image file`
 0:17 - 0:18           ">"
 0:18 - 0:19           ")"
 0:19 - 0:20         "]"
 0:20 - 0:21         "("
-0:21 - 0:26         destination: link_destination `/page`
+0:21 - 0:26         destination: link_destination
+0:21 - 0:26           destination_text `/page`
 0:26 - 0:27         ")"
 
 ==================
@@ -206,6 +225,7 @@ Only the resolved reference image has a marker before its empty description
 
 [b]: /u
 ---
+
 0:0  - 2:7    document
 0:0  - 0:11     paragraph
 0:0  - 0:5        text `![a] `
@@ -221,7 +241,8 @@ Only the resolved reference image has a marker before its empty description
 2:1  - 2:2        label: link_label `b`
 2:2  - 2:3        "]"
 2:3  - 2:4        ":"
-2:5  - 2:7        destination: link_destination `/u`
+2:5  - 2:7        destination: link_destination
+2:5  - 2:7          destination_text `/u`
 
 ==================
 Unicode case folding and space normalization select the reference label
@@ -244,7 +265,8 @@ Unicode case folding and space normalization select the reference label
       (text)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)
+    destination: (link_destination
+      (destination_text))
     title: (link_title)))
 
 ==================
@@ -263,10 +285,12 @@ Reference labels fold U+1C80 but keep U+1C90 distinct
     (text))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)))
+    destination: (link_destination
+      (destination_text))))
 
 ==================
 Empty brackets collapse a reference while a blank label follows the shortcut
@@ -276,6 +300,7 @@ Empty brackets collapse a reference while a blank label follows the shortcut
 
 [a]: /u
 ---
+
 0:0  - 2:7    document
 0:0  - 0:12     paragraph
 0:0  - 0:3        link
@@ -294,7 +319,8 @@ Empty brackets collapse a reference while a blank label follows the shortcut
 2:1  - 2:2        label: link_label `a`
 2:2  - 2:3        "]"
 2:3  - 2:4        ":"
-2:5  - 2:7        destination: link_destination `/u`
+2:5  - 2:7        destination: link_destination
+2:5  - 2:7          destination_text `/u`
 
 ==================
 Whitespace alone leaves a shortcut followed by literal brackets
@@ -305,6 +331,7 @@ Whitespace alone leaves a shortcut followed by literal brackets
 
 [a]: /u
 ---
+
 0:0 - 3:7   document
 0:0 - 1:3     block_quote
 0:0 - 0:1       block_quote_marker `>`
@@ -323,7 +350,8 @@ Whitespace alone leaves a shortcut followed by literal brackets
 3:1 - 3:2       label: link_label `a`
 3:2 - 3:3       "]"
 3:3 - 3:4       ":"
-3:5 - 3:7       destination: link_destination `/u`
+3:5 - 3:7       destination: link_destination
+3:5 - 3:7         destination_text `/u`
 
 ==================
 A bracket in a code span ends no link
@@ -343,7 +371,8 @@ A bracket in a code span ends no link
     (text))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)))
+    destination: (link_destination
+      (destination_text))))
 
 ==================
 The first reference definition may appear before the label and be repeated
@@ -357,13 +386,48 @@ The first reference definition may appear before the label and be repeated
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (link
       (text))))
+
+==================
+An indented lazy definition stays in the quote and resolves a later link
+:cst
+==================
+> [a]: /u
+ [b]: /v
+
+[b]
+---
+
+0:0 - 3:3   document
+0:0 - 1:8     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:2 - 0:9       link_reference_definition
+0:2 - 0:3         "["
+0:3 - 0:4         label: link_label `a`
+0:4 - 0:5         "]"
+0:5 - 0:6         ":"
+0:7 - 0:9         destination: link_destination
+0:7 - 0:9           destination_text `/u`
+1:1 - 1:8       link_reference_definition
+1:1 - 1:2         "["
+1:2 - 1:3         label: link_label `b`
+1:3 - 1:4         "]"
+1:4 - 1:5         ":"
+1:6 - 1:8         destination: link_destination
+1:6 - 1:8           destination_text `/v`
+3:0 - 3:3     paragraph
+3:0 - 3:3       link
+3:0 - 3:1         "["
+3:1 - 3:2         text `b`
+3:2 - 3:3         "]"
 
 ==================
 An absent definition leaves the internal emphasis intact
@@ -383,7 +447,8 @@ An absent definition leaves the internal emphasis intact
     (text))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)))
+    destination: (link_destination
+      (destination_text))))
 
 ==================
 Trailing punctuation and unmatched parentheses stay outside extended links
@@ -416,7 +481,8 @@ bottom"
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination)
+    destination: (link_destination
+      (destination_text))
     title: (link_title))
   (paragraph
     (link
@@ -424,7 +490,8 @@ bottom"
     (text)
     (link
       (text)
-      destination: (link_destination)
+      destination: (link_destination
+        (destination_text))
       title: (link_title))))
 
 ==================
@@ -433,6 +500,7 @@ Extended autolinks retain escapes, schemes and XMPP resource boundaries
 ==================
 <a\+@site.org> mailto:x@site.org. xmpp:y@site.org/chat xmpp:z@a.org/msg@remote.net
 ---
+
 0:0  - 0:82   document
 0:0  - 0:82     paragraph
 0:0  - 0:2        text `<a`
@@ -453,6 +521,7 @@ A second slash ends the XMPP resource
 ==================
 xmpp:a@b.c/d/e
 ---
+
 0:0  - 0:14   document
 0:0  - 0:14     paragraph
 0:0  - 0:12       extended_autolink
@@ -509,7 +578,8 @@ A definition inside a quote keeps continuation markers outside its label and tit
       (block_quote_marker)
       label: (link_label)
       (block_quote_marker)
-      destination: (link_destination)
+      destination: (link_destination
+        (destination_text))
       (block_quote_marker)
       title: (link_title)
       (block_quote_marker)
@@ -532,10 +602,16 @@ Quoted link targets and HTML tags own only their source text
     (paragraph
       (link
         (text)
-        destination: (link_destination)
+        destination: (link_destination
+          (destination_text))
         (block_quote_marker)
         title: (link_title))
       (text)
-      (inline_html)
-      (block_quote_marker)
-      (inline_html))))
+      (inline_html
+        (start_tag
+          name: (tag_name)
+          (block_quote_marker)
+          (attribute
+            name: (attribute_name)
+            value: (attribute_value
+              (attribute_text))))))))

@@ -5,6 +5,7 @@ A forward footnote and its definition preserve each symbol and label
 a[^N]
 [^n]: /u
 ---
+
 0:0 - 1:8   document
 0:0 - 0:5     paragraph
 0:0 - 0:1       text `a`
@@ -29,15 +30,18 @@ Explicit destinations, escaped brackets and code take priority over footnotes
 
 [^n]: here
 ---
+
 (document
   (paragraph
     (link
       (text)
-      destination: (link_destination))
+      destination: (link_destination
+        (destination_text)))
     (text)
     (image
       (text)
-      destination: (link_destination))
+      destination: (link_destination
+        (destination_text)))
     (text)
     (backslash_escape)
     (text)
@@ -59,6 +63,7 @@ Repeated definitions and adjacent references stay in source order
 [^N]: three
 [^n][^N]
 ---
+
 (document
   (footnote_definition
     label: (footnote_label)
@@ -80,6 +85,78 @@ Repeated definitions and adjacent references stay in source order
       label: (footnote_label))))
 
 ==================
+A footnote and a shortcut link stay separate in either order
+==================
+[^a][b] [a][^m]
+
+[^a]: one
+[b]: /b
+[a]: /a
+[^m]: two
+---
+
+(document
+  (paragraph
+    (footnote_reference
+      label: (footnote_label))
+    (link
+      (text))
+    (text)
+    (link
+      (text))
+    (footnote_reference
+      label: (footnote_label)))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text))))
+
+==================
+Only a complete inline target prevents the preceding shortcut and footnote
+==================
+[a][^m](u)
+
+[a][^m](u
+
+[a]: /a
+[^m]: note
+---
+
+(document
+  (paragraph
+    (text)
+    (link
+      (text)
+      destination: (link_destination
+        (destination_text))))
+  (paragraph
+    (link
+      (text))
+    (footnote_reference
+      label: (footnote_label))
+    (text))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text))))
+
+==================
 A link destination on the following line does not define a footnote
 ==================
 [^a]:
@@ -89,10 +166,12 @@ A link destination on the following line does not define a footnote
 
     [^b]: code
 ---
+
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (link
       (text))
@@ -108,13 +187,16 @@ An indented footnote line after a link reference definition defines a link label
 
 [^b]
 ---
+
 (document
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (link
       (text))))
@@ -131,6 +213,7 @@ A footnote definition line is not a table header but a table may follow it
 
 [^a] [^b]
 ---
+
 (document
   (footnote_definition
     label: (footnote_label)
@@ -151,9 +234,12 @@ A footnote definition line is not a table header but a table may follow it
       (table_cell
         (text)))
     (table_delimiter_row
-      (table_alignment)
-      (table_alignment)
-      (table_alignment)))
+      (table_alignment
+        (table_delimiter))
+      (table_alignment
+        (table_delimiter))
+      (table_alignment
+        (table_delimiter))))
   (paragraph
     (footnote_reference
       label: (footnote_label))
@@ -170,6 +256,7 @@ A footnote and a link with overlapping labels resolve independently
 [ ^a ]: /image
 [^a　b]: not a footnote
 ---
+
 (document
   (paragraph
     (footnote_reference
@@ -187,7 +274,8 @@ A footnote and a link with overlapping labels resolve independently
       (text)))
   (link_reference_definition
     label: (link_label)
-    destination: (link_destination))
+    destination: (link_destination
+      (destination_text)))
   (paragraph
     (text)))
 
@@ -200,6 +288,7 @@ An alert owns its exact type and the quoted body
 
 > next
 ---
+
 0:0 - 3:6   document
 0:0 - 1:4     alert
 0:0 - 0:1       block_quote_marker `>`
@@ -227,6 +316,7 @@ An alert marker must be alone at the start and have a continuation
 
 > [!CAUTION]
 ---
+
 (document
   (block_quote
     (block_quote_marker)
@@ -259,6 +349,7 @@ Quotes nested in lists and quotes cannot open alerts
 > > [!WARNING]
 > > text
 ---
+
 (document
   (list
     (list_item
@@ -285,8 +376,9 @@ Quotes nested in lists and quotes cannot open alerts
 Both inline math forms keep Markdown punctuation inside their body
 :cst
 ==================
-$a*b*$ $`x_y`$
+$a*b*$ $`a`b`$
 ---
+
 0:0  - 0:14   document
 0:0  - 0:14     paragraph
 0:0  - 0:6        inline_math
@@ -296,8 +388,27 @@ $a*b*$ $`x_y`$
 0:6  - 0:7        text ` `
 0:7  - 0:14       inline_math
 0:7  - 0:9          opening: math_delimiter `$\``
-0:9  - 0:12         math_text `x_y`
+0:9  - 0:12         math_text `a\`b`
 0:12 - 0:14         closing: math_delimiter `\`$`
+
+==================
+An escaped closing backtick or a lone dollar cannot close backtick math
+==================
+$`a\`$
+
+$`a$
+---
+
+(document
+  (paragraph
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))
+    (text))
+  (paragraph
+    (text)))
 
 ==================
 Block math keeps quote markers and line contents separate
@@ -307,6 +418,7 @@ Block math keeps quote markers and line contents separate
 > a_*b*
 > $$
 ---
+
 0:0 - 2:4   document
 0:0 - 2:4     block_quote
 0:0 - 0:1       block_quote_marker `>`
@@ -324,6 +436,7 @@ $5 and $10
 \$x$ `$z$` $ x$ $x $
 $$x$$ and $$y$$
 ---
+
 (document
   (paragraph
     (text)
@@ -348,6 +461,7 @@ x
 
 # y
 ---
+
 (document
   (paragraph
     (text))
@@ -377,6 +491,7 @@ $$
 > f
 > $$
 ---
+
 (document
   (block_quote
     (block_quote_marker)
@@ -423,6 +538,7 @@ x_i
 graph TD
 ```
 ---
+
 (document
   (paragraph
     (text))

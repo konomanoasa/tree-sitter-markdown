@@ -1,25 +1,16 @@
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempDisposableSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import language from "@konomanoasa/tree-sitter-markdown";
 import Parser from "tree-sitter";
-import { root, runTreeSitter } from "../scripts/tree-sitter.js";
+import { createTreeSitter, root } from "../scripts/tree-sitter.js";
 import { createParser } from "./support/parser.js";
 
 test("The CLI accepts the Markdown highlight query and its capture names", () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "markdown-highlight-"));
-  const sample = join(scratch.path, "sample.md");
-  const captures = join(scratch.path, "captures.txt");
-  const config = join(scratch.path, "config.json");
-  const library = join(scratch.path, "lib");
-  mkdirSync(library);
+  using runner = createTreeSitter();
+  const sample = join(runner.directory, "sample.md");
+  const captures = join(runner.directory, "captures.txt");
   const settings = JSON.parse(
     readFileSync(join(root, ".tsqueryrc.json"), "utf8"),
   );
@@ -27,22 +18,18 @@ test("The CLI accepts the Markdown highlight query and its capture names", () =>
     captures,
     `${Object.keys(settings.valid_captures.highlights).join("\n")}\n`,
   );
-  writeFileSync(config, JSON.stringify({ "parser-directories": [] }));
   writeFileSync(sample, "# Heading\n");
-  const result = runTreeSitter(
-    [
-      "highlight",
-      "--check",
-      "--grammar-path",
-      root,
-      "--config-path",
-      config,
-      "--captures-path",
-      captures,
-      sample,
-    ],
-    { env: { TREE_SITTER_LIBDIR: library, TREE_SITTER_DIR: scratch.path } },
-  );
+  const result = runner.run([
+    "highlight",
+    "--check",
+    "--scope",
+    "text.markdown",
+    "--config-path",
+    runner.configPath,
+    "--captures-path",
+    captures,
+    sample,
+  ]);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stderr, /Non-standard highlight captures/);
@@ -54,6 +41,7 @@ function captures(tree) {
   const leaves = new Map();
   for (const { node, name } of query.captures(tree.rootNode)) {
     assert.equal(node.childCount, 0, node.type);
+    assert.ok(!leaves.has(node.startIndex), node.text);
     leaves.set(node.startIndex, [node.text, name]);
   }
   return [...leaves.values()];
@@ -69,6 +57,95 @@ test("Only syntax delimiters capture stars outside literal code", () => {
     ["`", "punctuation.delimiter"],
     ["*b*", "markup.raw"],
     ["`", "punctuation.delimiter"],
+  ]);
+});
+
+test("Inline tags have their own delimiters next to autolinks and literal code", () => {
+  const tree = createParser().parse(
+    'x <i class="a&amp;b">x</i><br/> <ab:c> `<u>`',
+  );
+  assert.deepEqual(captures(tree), [
+    ["<", "tag.delimiter"],
+    ["i", "tag"],
+    ["class", "tag.attribute"],
+    ["=", "operator"],
+    ['"', "punctuation.delimiter"],
+    ["a", "string"],
+    ["&", "character.special"],
+    ["amp", "character.special"],
+    [";", "character.special"],
+    ["b", "string"],
+    ['"', "punctuation.delimiter"],
+    [">", "tag.delimiter"],
+    ["<", "tag.delimiter"],
+    ["/", "tag.delimiter"],
+    ["i", "tag"],
+    [">", "tag.delimiter"],
+    ["<", "tag.delimiter"],
+    ["br", "tag"],
+    ["/", "tag.delimiter"],
+    [">", "tag.delimiter"],
+    ["<", "punctuation.bracket"],
+    ["ab:c", "markup.link.url"],
+    [">", "punctuation.bracket"],
+    ["`", "punctuation.delimiter"],
+    ["<u>", "markup.raw"],
+    ["`", "punctuation.delimiter"],
+  ]);
+});
+
+test("Block HTML distinguishes unquoted values, comments, declarations and literal bodies", () => {
+  const tree = createParser().parse(
+    "<div x=y/>a<!--b--><?pi c?><!D d><![CDATA[e]]>",
+  );
+  assert.deepEqual(captures(tree), [
+    ["<", "tag.delimiter"],
+    ["div", "tag"],
+    ["x", "tag.attribute"],
+    ["=", "operator"],
+    ["y/", "string"],
+    [">", "tag.delimiter"],
+    ["a", "markup.raw"],
+    ["<!--", "comment"],
+    ["b", "comment"],
+    ["-->", "comment"],
+    ["<", "punctuation.delimiter"],
+    ["?", "punctuation.delimiter"],
+    ["pi", "keyword"],
+    [" c", "markup.raw"],
+    ["?", "punctuation.delimiter"],
+    [">", "punctuation.delimiter"],
+    ["<", "punctuation.delimiter"],
+    ["!", "punctuation.delimiter"],
+    ["D", "keyword"],
+    ["d", "markup.raw"],
+    [">", "punctuation.delimiter"],
+    ["<", "punctuation.delimiter"],
+    ["!", "punctuation.delimiter"],
+    ["[", "punctuation.delimiter"],
+    ["CDATA", "keyword"],
+    ["[", "punctuation.delimiter"],
+    ["e", "markup.raw"],
+    ["]", "punctuation.delimiter"],
+    ["]", "punctuation.delimiter"],
+    [">", "punctuation.delimiter"],
+  ]);
+});
+
+test("DOCTYPE keywords, name and quoted identifier exclude separator whitespace", () => {
+  const tree = createParser().parse(
+    '<!DOCTYPE html SYSTEM "about:legacy-compat">',
+  );
+  assert.deepEqual(captures(tree), [
+    ["<", "punctuation.delimiter"],
+    ["!", "punctuation.delimiter"],
+    ["DOCTYPE", "keyword"],
+    ["html", "constant"],
+    ["SYSTEM", "keyword"],
+    ['"', "punctuation.delimiter"],
+    ["about:legacy-compat", "string"],
+    ['"', "punctuation.delimiter"],
+    [">", "punctuation.delimiter"],
   ]);
 });
 
@@ -147,24 +224,71 @@ test("Math treats escaped dollars and embedded markup as literal content", () =>
 
 test("Toggling a task changes the checkbox capture after an edit", () => {
   const parser = createParser();
-  const tree = parser.parse("- [ ] ~~old~~");
+  const tree = parser.parse("12) [ ] ~~old~~");
   assert.deepEqual(captures(tree), [
-    ["-", "markup.list"],
-    ["[ ]", "markup.list.unchecked"],
+    ["12", "number"],
+    [")", "markup.list"],
+    ["[", "punctuation.bracket"],
+    [" ", "markup.list.unchecked"],
+    ["]", "punctuation.bracket"],
     ["~~", "punctuation.delimiter"],
     ["old", "markup.strikethrough"],
     ["~~", "punctuation.delimiter"],
   ]);
   tree.edit({
-    startIndex: 3,
-    oldEndIndex: 4,
-    newEndIndex: 4,
-    startPosition: { row: 0, column: 3 },
-    oldEndPosition: { row: 0, column: 4 },
-    newEndPosition: { row: 0, column: 4 },
+    startIndex: 5,
+    oldEndIndex: 6,
+    newEndIndex: 6,
+    startPosition: { row: 0, column: 5 },
+    oldEndPosition: { row: 0, column: 6 },
+    newEndPosition: { row: 0, column: 6 },
   });
-  assert.deepEqual(captures(parser.parse("- [x] ~~old~~", tree))[1], [
-    "[x]",
-    "markup.list.checked",
+  assert.deepEqual(
+    captures(parser.parse("12) [x] ~~old~~", tree)).slice(2, 5),
+    [
+      ["[", "punctuation.bracket"],
+      ["x", "markup.list.checked"],
+      ["]", "punctuation.bracket"],
+    ],
+  );
+});
+
+test("Every part of a valid character reference has the same capture", () => {
+  const tree = createParser().parse(
+    "1. [X] &amp; &#65; &#X04a; &unknown; &#x;",
+  );
+  assert.deepEqual(captures(tree), [
+    ["1", "number"],
+    [".", "markup.list"],
+    ["[", "punctuation.bracket"],
+    ["X", "markup.list.checked"],
+    ["]", "punctuation.bracket"],
+    ["&", "character.special"],
+    ["amp", "character.special"],
+    [";", "character.special"],
+    ["&#", "character.special"],
+    ["65", "character.special"],
+    [";", "character.special"],
+    ["&#X", "character.special"],
+    ["04a", "character.special"],
+    [";", "character.special"],
+  ]);
+});
+
+test("Only table alignment colons receive special punctuation", () => {
+  const tree = createParser().parse("a|b\n:---:|--:\n\n[a]: /u");
+  assert.deepEqual(captures(tree), [
+    ["|", "punctuation.delimiter"],
+    [":", "punctuation.special"],
+    ["---", "punctuation.delimiter"],
+    [":", "punctuation.special"],
+    ["|", "punctuation.delimiter"],
+    ["--", "punctuation.delimiter"],
+    [":", "punctuation.special"],
+    ["[", "punctuation.bracket"],
+    ["a", "markup.link.label"],
+    ["]", "punctuation.bracket"],
+    [":", "punctuation.delimiter"],
+    ["/u", "markup.link.url"],
   ]);
 });
