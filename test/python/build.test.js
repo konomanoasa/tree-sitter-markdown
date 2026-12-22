@@ -108,7 +108,7 @@ test("sdist, wheel and npm archives install the public Python binding in isolate
       );
       const result = execute(
         executable,
-        ["-I", join(root, "test/bindings.test.py")],
+        ["-I", join(import.meta.dirname, "bindings.test.py")],
         directory,
         0,
       );

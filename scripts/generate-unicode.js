@@ -1,10 +1,37 @@
-import { writeFileSync } from "node:fs";
-import data from "../unicode/properties.json" with { type: "json" };
+import { readFileSync, writeFileSync } from "node:fs";
 
-async function records(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} returned ${response.status}`);
-  return (await response.text()).trimEnd().split("\n");
+const output = new URL("../unicode/properties.json", import.meta.url);
+const version = "7.0.0";
+const sources = [
+  `https://www.unicode.org/Public/${version}/ucd/UnicodeData.txt`,
+];
+const foldingVersion = "10.0.0";
+const caseFolding = {
+  version: foldingVersion,
+  sources: [
+    `https://www.unicode.org/Public/${foldingVersion}/ucd/CaseFolding.txt`,
+  ],
+  statuses: ["C", "F"],
+};
+
+async function readUcd(source) {
+  const response = await fetch(source, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`${source} returned ${response.status}`);
+  const text = await response.text();
+  const name = source.split("/").at(-1).slice(0, -4);
+  const [version] = source.match(/\d+\.\d+\.\d+/);
+  if (name === "UnicodeData") {
+    if (
+      !text.startsWith("0000;<control>;") ||
+      !text.includes("\n10FFFD;<Plane 16 Private Use, Last>;")
+    )
+      throw new Error(`Invalid UnicodeData from ${source}`);
+  } else if (
+    !text.startsWith(`# ${name}-${version}.txt`) ||
+    !/#\s*EOF$/.test(text.trimEnd())
+  )
+    throw new Error(`Invalid or incomplete UCD data from ${source}`);
+  return text;
 }
 
 function append(ranges, first, last) {
@@ -13,6 +40,13 @@ function append(ranges, first, last) {
   else ranges.push([first, last]);
 }
 
+const check = process.argv[2] === "--check";
+if (process.argv.length !== (check ? 3 : 2))
+  throw new Error("Usage: node scripts/generate-unicode.js [--check]");
+
+const [unicodeData, folding] = await Promise.all(
+  [sources[0], caseFolding.sources[0]].map(readUcd),
+);
 const properties = {
   Decimal_Number: [],
   Letter: [],
@@ -20,7 +54,7 @@ const properties = {
   Space_Separator: [],
 };
 let first;
-for (const line of await records(data.sources[0])) {
+for (const line of unicodeData.trimEnd().split("\n")) {
   const [value, name, category] = line.split(";");
   const code = Number.parseInt(value, 16);
   if (name.endsWith(", First>")) {
@@ -33,26 +67,29 @@ for (const line of await records(data.sources[0])) {
   if (category.startsWith("P")) append(properties.Punctuation, start, code);
   if (category === "Zs") append(properties.Space_Separator, start, code);
 }
-
 const mappings = [];
-for (const line of await records(data.caseFolding.sources[0])) {
+for (const line of folding.split("\n")) {
   const [value, status, mapped] = line.split("; ");
-  if (!data.caseFolding.statuses.includes(status)) continue;
+  if (!caseFolding.statuses.includes(status)) continue;
   mappings.push(
     [value, ...mapped.split(" ")].map((code) => Number.parseInt(code, 16)),
   );
 }
-
-const output = {
-  ...data,
+if (!mappings.length) throw new Error("Missing case folding mappings");
+const data = {
+  version,
+  sources,
   properties,
-  caseFolding: { ...data.caseFolding, mappings },
+  caseFolding: { ...caseFolding, mappings },
 };
-const json = JSON.stringify(output, null, 2).replace(
-  /\[\s*(\d+(?:,\s*\d+)+|"[A-Z]"(?:,\s*"[A-Z]")+)\s*\]/g,
-  (_, row) => `[${row.replaceAll(/,\s*/g, ", ")}]`,
+const json = JSON.stringify(data, null, 2).replace(
+  /\[\n +([0-9]+(?:,\n +[0-9]+)*|"[A-Z]"(?:,\n +"[A-Z]")*)\n +\]/g,
+  (_, row) => `[${row.replaceAll(/,\n +/g, ", ")}]`,
 );
-writeFileSync(
-  new URL("../unicode/properties.json", import.meta.url),
-  `${json}\n`,
-);
+const generated = `${json}\n`;
+if (check) {
+  if (readFileSync(output, "utf8") !== generated)
+    throw new Error(
+      "unicode/properties.json is stale. Run npm run generate:unicode.",
+    );
+} else writeFileSync(output, generated);

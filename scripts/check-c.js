@@ -12,7 +12,15 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { root, tokenName } from "./tree-sitter.js";
 
-const sources = ["src/scanner.c", "test/scanner.test.c"];
+const binding = "test/c/bindings.test.c";
+const sources = [
+  "bindings/c/tree_sitter/tree-sitter-markdown.h",
+  "bindings/go/scanner.c",
+  "bindings/swift/markdown.h",
+  "src/scanner.c",
+  binding,
+  "test/scanner.test.c",
+];
 const warnings = ["-Wall", "-Wextra", "-Werror", "-pedantic"];
 
 const commandTimeoutMs = 60_000;
@@ -176,8 +184,24 @@ function main(args) {
   }
   if (!mode) {
     for (const source of sources) {
-      run(clang, ["-std=c17", ...warnings, "-Isrc", "-fsyntax-only", source]);
+      const env = { ...process.env };
+      if (source === binding) {
+        const include = run(
+          "pkg-config",
+          ["--variable=includedir", "tree-sitter"],
+          {
+            stdio: "pipe",
+          },
+        ).stdout.trim();
+        env.CPATH = [join(root, "bindings/c"), include, env.CPATH]
+          .filter(Boolean)
+          .join(delimiter);
+      }
+      run(clang, ["-std=c17", ...warnings, "-Isrc", "-fsyntax-only", source], {
+        env,
+      });
       run(clangd, ["--log=error", "--tweaks=", `--check=${source}`], {
+        env,
         timeout: diagnosticTimeoutMs,
       });
     }

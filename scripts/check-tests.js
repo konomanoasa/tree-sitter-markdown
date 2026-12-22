@@ -6,7 +6,7 @@ const root = resolve(import.meta.dirname, "..");
 const { name, scripts } = JSON.parse(
   readFileSync(resolve(root, "package.json"), "utf8"),
 );
-const { grammars } = JSON.parse(
+const { bindings, grammars } = JSON.parse(
   readFileSync(resolve(root, "tree-sitter.json"), "utf8"),
 );
 const languages = new Set(grammars.map((grammar) => grammar.name));
@@ -21,103 +21,59 @@ const files = new Set(
       ),
     ),
 );
-const corpus = [...files].filter((file) => file.startsWith("corpus/"));
-const extract = files.has("support/parser-cases.json");
-const hasQueries = grammars.some((grammar) => grammar.highlights);
 const hasScanner = grammars.some(({ path }) =>
   existsSync(resolve(root, path, "src/scanner.c")),
 );
 const performance = files.has("performance.test.js");
 const required = [
-  "bindings.test.js",
-  "bindings.test.py",
-  "bindings.test.rs",
   "build.test.js",
+  "highlight.test.js",
+  "node/bindings.test.js",
   "node/build.test.js",
+  "python/bindings.test.py",
   "python/build.test.js",
+  "rust/bindings.test.rs",
   "rust/build.test.js",
 ];
+if (bindings.c) required.push("c/bindings.test.c", "c/build.test.js");
+if (bindings.go) required.push("go/bindings_test.go", "go/build.test.js");
+if (bindings.swift)
+  required.push("swift/bindings.test.swift", "swift/build.test.js");
 if (hasScanner) required.push("scanner.test.c");
-if (extract) required.push("parser.test.js");
 if (/(?:^|\/)tree-sitter-(?:bash|dash|sh)$/.test(name)) {
   required.push("here-document.test.js", "word.test.js");
 }
 for (const file of required) assert.ok(files.has(file), `missing test/${file}`);
-assert.equal(
-  files.has("highlight.test.js"),
-  hasQueries,
-  "highlight test and queries",
-);
-assert.equal(
-  extract,
-  corpus.length === 0,
-  "expected corpus or diagnostic cases",
-);
-assert.equal(extract, !hasQueries, "only diagnostic parsers omit highlighting");
+for (const { name, highlights } of grammars)
+  assert.ok(highlights?.length, `missing highlights for ${name}`);
 assert.equal(
   scripts["test:performance"],
   performance ? "node --test test/performance.test.js" : undefined,
 );
 assert.equal(
   scripts["test:fuzz"],
-  extract
-    ? undefined
-    : "npm run tree-sitter -- fuzz-all --iterations 100 --edits 5",
+  "npm run tree-sitter -- fuzz-all --iterations 100 --edits 5",
 );
 assert.equal(
   scripts["test:sanitize"],
   hasScanner ? "node scripts/check-c.js --sanitize" : undefined,
 );
-assert.equal(
-  scripts["check:queries"],
-  hasQueries ? "npm run tree-sitter -- check-queries" : undefined,
-);
-
-if (extract) {
-  const cases = JSON.parse(
-    readFileSync(resolve(directory, "support/parser-cases.json"), "utf8"),
-  );
-  assert.ok(
-    Array.isArray(cases) && cases.length > 0,
-    "missing diagnostic cases",
-  );
-  const names = new Set();
-  for (const { name, source, expected, structure, children } of cases) {
-    assert.ok(
-      typeof name === "string" && name.trim() && !names.has(name),
-      name,
-    );
-    names.add(name);
-    assert.ok(
-      typeof source === "string" ||
-        (Array.isArray(source) &&
-          source.every(
-            (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
-          )),
-      name,
-    );
-    assert.ok(
-      expected !== undefined ||
-        structure !== undefined ||
-        children !== undefined,
-      name,
-    );
-    if (expected !== undefined) assert.ok(Array.isArray(expected), name);
-  }
-}
+assert.equal(scripts["check:queries"], "npm run tree-sitter -- check-queries");
 
 const ordinary = [];
 const modules = new Map();
 const consumers = new Map();
+let hasCorpus = false;
 for (const file of files) {
   if (file.startsWith("corpus/")) {
     checkCorpus(file);
+    hasCorpus = true;
     continue;
   }
-  if (!required.includes(file) && file !== "support/parser-cases.json") {
+  if (!required.includes(file)) {
     assert.match(
       file,
-      /^(?:(?:cst|highlight|incremental|parser|performance|recovery)\.test|support\/(?:build|cst|parser|workloads))\.js$/,
+      /^(?:(?:cst|incremental|parser|performance|recovery)\.test|support\/(?:build|cst|parser|workloads))\.js$/,
     );
   }
   if (!file.endsWith(".js")) continue;
@@ -143,19 +99,21 @@ for (const file of files) {
   }
   modules.set(file, imports);
   if (file.startsWith("support/")) consumers.set(file, new Set());
-  else if (!file.includes("/") && file !== "performance.test.js")
+  else if (file !== "performance.test.js" && !file.endsWith("/build.test.js"))
     ordinary.push(`test/${file}`);
 }
+assert.ok(hasCorpus, "missing test/corpus");
 for (const file of modules.keys()) {
   if (file.endsWith(".test.js")) visit(file, file);
 }
 for (const [file, users] of consumers)
   assert.ok(users.size > 1, `${file} needs multiple test files`);
 
-const steps = [];
-if (!extract) steps.push("npm run tree-sitter -- test-corpus --rebuild");
-steps.push("node-gyp build");
-steps.push(`node --test --test-concurrency=1 ${ordinary.sort().join(" ")}`);
+const steps = [
+  "npm run tree-sitter -- test-corpus --rebuild",
+  "node-gyp build",
+  `node --test --test-concurrency=1 ${ordinary.sort().join(" ")}`,
+];
 if (hasScanner) steps.push("node scripts/check-c.js --test");
 assert.equal(
   scripts.test,
