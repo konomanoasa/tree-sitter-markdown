@@ -51,9 +51,11 @@ a꣼_b_
     (text)))
 
 ==================
-A run that cannot close one opener still closes an earlier one
+An opener that a two-sided run cannot close matches a later closing run
 ==================
 **a*b*c*
+
+*a**b**c**
 ---
 
 (document
@@ -61,6 +63,21 @@ A run that cannot close one opener still closes an earlier one
     (text)
     (emphasis
       (emphasis_delimiter)
+      (text)
+      (emphasis
+        (emphasis_delimiter)
+        (text)
+        (emphasis_delimiter))
+      (text)
+      (emphasis_delimiter)))
+  (paragraph
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (strong_emphasis
+        (strong_emphasis_delimiter)
+        (text)
+        (strong_emphasis_delimiter))
       (text)
       (emphasis_delimiter))
     (text)))
@@ -628,6 +645,7 @@ Only the enclosing link suppresses a URL and an image bounds it at its closing b
 The backtick left after a URL cannot open a code span across the end of an image description
 ==================
 ![ www.a.b`abc `](v) `foo`
+![ www.a.b[` [`](u)](v) `foo`
 ---
 
 (document
@@ -637,6 +655,23 @@ The backtick left after a URL cannot open a code span across the end of an image
       (extended_autolink
         (uri))
       (text)
+      destination: (link_destination
+        (destination_text)))
+    (text)
+    (code_span
+      (code_span_delimiter)
+      (code_text)
+      (code_span_delimiter))
+    (soft_line_break)
+    (image
+      (text)
+      (extended_autolink
+        (uri))
+      (text)
+      (link
+        (text)
+        destination: (link_destination
+          (destination_text)))
       destination: (link_destination
         (destination_text)))
     (text)

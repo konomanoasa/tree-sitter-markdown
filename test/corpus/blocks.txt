@@ -743,6 +743,30 @@ A marker that continues a quote follows the blocks that end before it
 6:2 - 6:3         text `d`
 
 ==================
+A nested quote goes on in a blank line after its list has ended
+:cst
+==================
+>> - a
+>>
+b
+---
+
+0:0 - 2:1   document
+0:0 - 1:2     block_quote
+0:0 - 0:1       block_quote_marker `>`
+0:1 - 1:2       block_quote
+0:1 - 0:2         block_quote_marker `>`
+0:3 - 0:6         list
+0:3 - 0:6           list_item
+0:3 - 0:4             list_marker `-`
+0:5 - 0:6             paragraph
+0:5 - 0:6               text `a`
+1:0 - 1:1         block_quote_marker `>`
+1:1 - 1:2         block_quote_marker `>`
+2:0 - 2:1     paragraph
+2:0 - 2:1       text `b`
+
+==================
 A trailing space makes a checkbox a task but stays outside the item
 :cst
 ==================
@@ -890,6 +914,26 @@ An empty item cannot continue across a blank line
     (text)))
 
 ==================
+An item that begins with a definition continues across several blank lines
+==================
+- [a]: /u
+
+
+  b
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (link_reference_definition
+        label: (link_label)
+        destination: (link_destination
+          (destination_text)))
+      (paragraph
+        (text)))))
+
+==================
 A tab advances through two levels of list indentation
 ==================
  - a
@@ -971,7 +1015,8 @@ An ordered list can start outside an uncontinued quote
 ==================
 A slash directly after the name starts no block of literal HTML
 ==================
-<pre/>a
+<pre/>
+*a*
 <pre /> b
 ---
 
@@ -980,7 +1025,11 @@ A slash directly after the name starts no block of literal HTML
     (inline_html
       (start_tag
         name: (tag_name)))
-    (text))
+    (soft_line_break)
+    (emphasis
+      (emphasis_delimiter)
+      (text)
+      (emphasis_delimiter)))
   (html_block
     (start_tag
       name: (tag_name))
@@ -1145,7 +1194,7 @@ An underline ends an incomplete reference definition
     (text)))
 
 ==================
-An underline after a complete reference definition has no heading text
+Dashes after a complete reference definition have no heading text
 ==================
 [x]: /u
 ---
@@ -1158,8 +1207,7 @@ An underline after a complete reference definition has no heading text
     label: (link_label)
     destination: (link_destination
       (destination_text)))
-  (paragraph
-    (text))
+  (thematic_break)
   (paragraph
     (link
       (text))))

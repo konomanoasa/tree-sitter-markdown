@@ -93,6 +93,54 @@ b|c
       (text))))
 
 ==================
+The cells of a definition do not keep the next lines from a table
+==================
+[a]:
+-|-
+b|c
+-|-
+
+[a]: /u
+-|-|
+b|c
+-|-
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment
+        (table_delimiter))
+      (table_alignment
+        (table_delimiter))))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (paragraph
+    (text))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment
+        (table_delimiter))
+      (table_alignment
+        (table_delimiter)))))
+
+==================
 A table may start on a lazy or list-like line right after a definition
 ==================
 [a]: /u

@@ -351,6 +351,54 @@ for (const [type, block] of [
   });
 }
 
+for (const { name, source, type, block } of [
+  {
+    name: "Spaces after the keyword of an unclosed declaration",
+    source: "<!A \t",
+    type: "html_block",
+    block: "<!A",
+  },
+  {
+    name: "A form feed after the name of an unclosed document type",
+    source: "<!DOCTYPE a\f",
+    type: "html_block",
+    block: "<!DOCTYPE a",
+  },
+  {
+    name: "Indentation after the last line break of an unclosed comment",
+    source: "- <!--\n ",
+    type: "html_block",
+    block: "<!--\n",
+  },
+  {
+    name: "Indentation after the last blank line of an unclosed element",
+    source: "- <pre>\n\n \nb",
+    type: "html_block",
+    block: "<pre>\n\n",
+  },
+  {
+    name: "The space after the last quote marker of unclosed literal HTML",
+    source: "> <pre>\n> ",
+    type: "html_block",
+    block: "<pre>\n>",
+  },
+  {
+    name: "Indentation after the last line break of unclosed fenced code",
+    source: "- ~~~\n ",
+    type: "fenced_code_block",
+    block: "~~~\n",
+  },
+]) {
+  test(`${name} stays outside the block`, () => {
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.descendantsOfType(type).map((node) => node.text),
+      [block],
+    );
+  });
+}
+
 test("An opening quote makes trailing spaces and tabs part of the attribute value", () => {
   const root = createParser().parse('<div b= \t>\n<div b="x \t').rootNode;
   assert.equal(root.hasError, false);
@@ -376,6 +424,20 @@ for (const [name, space] of [
       assert.equal(root.descendantsOfType(type).length, 1);
     });
   }
+
+  test(`A ${name} inside a lone dollar or a footnote label leaves text`, () => {
+    const parser = createParser();
+    for (const source of [
+      `$${space}a$`,
+      `$a${space}$`,
+      `[^a${space}b]\n\n[^a${space}b]: c`,
+    ]) {
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false);
+      const types = ["inline_math", "footnote_reference"];
+      assert.deepEqual(root.descendantsOfType(types), [], source);
+    }
+  });
 
   test(`A ${name} is trimmed only at the edges of paragraph and Setext content`, () => {
     const parser = createParser();
@@ -453,6 +515,21 @@ for (const [name, space] of [
         ["thematic_break", "---"],
       ],
     );
+  });
+
+  test(`A definition with a ${name} on a line by itself goes on over an underline`, () => {
+    const parser = createParser();
+    for (const source of [
+      `[a\n${space}\n===\nb]: /u`,
+      `[a]: /u "b\n${space}\n-\nc"`,
+    ]) {
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false);
+      assert.deepEqual(
+        root.namedChildren.map((node) => [node.type, node.text]),
+        [["link_reference_definition", source]],
+      );
+    }
   });
 
   test(`A ${name} is trimmed from fence info but remains in code`, () => {

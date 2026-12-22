@@ -339,7 +339,6 @@ test("A checkbox accepts one line ending character regardless of continuation in
 });
 
 test("Quoted whitespace at paragraph edges keeps every marker with its owner across scanner queues", () => {
-  // Each edge has more markers than one scanner queue holds.
   const lines = 2 * spanningCount;
   const padding = "> \v\n".repeat(lines);
   const body = "> a\n> \f\n".repeat(spanningCount);

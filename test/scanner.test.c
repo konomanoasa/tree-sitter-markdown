@@ -411,28 +411,47 @@ static void test_inline_attributes_do_not_rescan_the_tail_after_a_cut(void) {
   assert(advances < 8 * LENGTH);
 }
 
-static void test_unclosed_tick_math_is_not_searched_again_after_a_cut(void) {
-  enum { UNITS = 8000, LENGTH = 4 * UNITS };
-  static char source[LENGTH + 1];
-  for (size_t i = 0; i < UNITS; i++) memcpy(source + 4 * i, "$`a ", 4);
+static void expect_bounded_reads(const char *source, size_t length) {
   bool valid[TOKEN_COUNT];
   memset(valid, true, sizeof(valid));
   TestInput input = {
     .lexer =
       {.advance = mock_advance, .eof = mock_eof, .mark_end = mock_mark_end},
     .input = source,
-    .length = LENGTH
+    .length = length
   };
   Scanner scanner = {0};
   advances = 0;
-  while (input.end < LENGTH) {
+  while (input.end < length) {
     input.position = input.end;
     mock_read(&input.lexer);
     assert(
       tree_sitter_markdown_external_scanner_scan(&scanner, &input.lexer, valid)
     );
   }
-  assert(advances < 8 * LENGTH);
+  assert(advances < 8 * length);
+}
+
+static void test_unclosed_tick_math_is_not_searched_again_after_a_cut(void) {
+  enum { UNITS = 8000, LENGTH = 4 * UNITS };
+  static char source[LENGTH];
+  for (size_t i = 0; i < UNITS; i++) memcpy(source + 4 * i, "$`a ", 4);
+  expect_bounded_reads(source, LENGTH);
+}
+
+static void test_opening_a_starred_list_leaves_the_later_text_unread(void) {
+  enum { UNITS = 2000, LENGTH = 8 * UNITS };
+  static char source[LENGTH];
+  for (size_t i = 0; i < UNITS; i++) memcpy(source + 8 * i, "* a\n\nb\n\n", 8);
+  expect_bounded_reads(source, LENGTH);
+}
+
+static void test_items_that_end_together_share_the_blank_lines_read(void) {
+  enum { ITEMS = 400, LENGTH = 4 * ITEMS };
+  static char source[LENGTH];
+  for (size_t i = 0; i < ITEMS; i++) memcpy(source + 3 * i, "1. ", 3);
+  memset(source + 3 * ITEMS, '\n', ITEMS);
+  expect_bounded_reads(source, LENGTH);
 }
 
 int main(void) {
@@ -448,5 +467,7 @@ int main(void) {
   test_distinct_backtick_runs_do_not_rescan_the_tail_after_a_cut();
   test_inline_attributes_do_not_rescan_the_tail_after_a_cut();
   test_unclosed_tick_math_is_not_searched_again_after_a_cut();
+  test_opening_a_starred_list_leaves_the_later_text_unread();
+  test_items_that_end_together_share_the_blank_lines_read();
   return 0;
 }
