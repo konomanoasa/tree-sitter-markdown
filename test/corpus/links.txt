@@ -66,6 +66,66 @@ Inline links preserve nested brackets, escaped parentheses and titles
       title: (link_title))))
 
 ==================
+References for closing punctuation stay inside link destinations and titles
+==================
+[x](a&#41;b "&quot; \&amp;")
+![y](<a&gt;b> (&#x29;))
+---
+
+(document
+  (paragraph
+    (link
+      (text)
+      destination: (link_destination
+        (destination_text)
+        (character_reference
+          digits: (reference_digits))
+        (destination_text))
+      title: (character_reference
+        name: (reference_name))
+      title: (link_title)
+      title: (backslash_escape)
+      title: (link_title))
+    (soft_line_break)
+    (image
+      (text)
+      destination: (link_destination
+        (destination_text)
+        (character_reference
+          name: (reference_name))
+        (destination_text))
+      title: (character_reference
+        digits: (reference_digits)))))
+
+==================
+A definition separates references in the target and keeps the label spelling
+==================
+> [a&amp;b]: &#X41;\&amp; "&unknown;
+> &amp;"
+
+[x][a&amp;b]
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (link_reference_definition
+      label: (link_label)
+      destination: (link_destination
+        (character_reference
+          digits: (reference_digits))
+        (backslash_escape)
+        (destination_text))
+      title: (link_title)
+      (block_quote_marker)
+      title: (character_reference
+        name: (reference_name))))
+  (paragraph
+    (link
+      (text)
+      label: (link_label))))
+
+==================
 Unbalanced destinations and escaped closing quotes invalidate targets
 ==================
 [a](b( "c") [x](u "b\")
@@ -397,6 +457,56 @@ The first reference definition may appear before the label and be repeated
       (text))))
 
 ==================
+Each consecutive definition allows up to three columns of indentation
+==================
+[a]: /u
+   [b]: /v
+    [c]: /w
+
+[b] [c]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (paragraph
+    (text))
+  (paragraph
+    (link
+      (text))
+    (text)))
+
+==================
+Four columns may indent the destination and title of an existing definition
+==================
+[a]:
+    /u
+    'title'
+	[b]: /v
+
+[a] [b]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text))
+    title: (link_title))
+  (paragraph
+    (text))
+  (paragraph
+    (link
+      (text))
+    (text)))
+
+==================
 An indented lazy definition stays in the quote and resolves a later link
 :cst
 ==================
@@ -527,6 +637,23 @@ xmpp:a@b.c/d/e
 0:0  - 0:12       extended_autolink
 0:0  - 0:12         uri `xmpp:a@b.c/d`
 0:12 - 0:14       text `/e`
+
+==================
+An XMPP resource must contain text after trailing periods are removed
+:cst
+==================
+xmpp:a@b.c/ xmpp:a@b.c/. xmpp:a@b.c/d. xmpp:a@b.c/d.e...
+---
+
+0:0  - 0:56   document
+0:0  - 0:56     paragraph
+0:0  - 0:25       text `xmpp:a@b.c/ xmpp:a@b.c/. `
+0:25 - 0:37       extended_autolink
+0:25 - 0:37         uri `xmpp:a@b.c/d`
+0:37 - 0:39       text `. `
+0:39 - 0:53       extended_autolink
+0:39 - 0:53         uri `xmpp:a@b.c/d.e`
+0:53 - 0:56       text `...`
 
 ==================
 A trailing underscore invalidates a bare address

@@ -68,6 +68,9 @@ for (const [name, source, startIndex, remove, insert] of [
   ["Invalidate a table delimiter with a form feed", "a|b\n-|-", 6, "", "\f"],
   ["Separate Setext underline into a thematic break", "a\n---", 2, "", "\n"],
   ["Make a quote continuation lazy", "> *a\n> b*", 5, "> ", ""],
+  ["Start a list after a lazy quote", "> a\n2. b", 4, "2", "1"],
+  ["Move a number out of a nested quote", "1. > a\n   2. b", 7, "   ", ""],
+  ["Interrupt a list paragraph with an HTML block", "- a\n<i>", 5, "i", "div"],
   [
     "Turn an alert into an ordinary quote",
     "> [!TIP]\n> body",
@@ -80,6 +83,13 @@ for (const [name, source, startIndex, remove, insert] of [
   ["Split emphasis across two block quotes", "> *a\n> b*", 5, "", "\n"],
   ["Add a definition after a shortcut reference", "[a]", 3, "", "\n\n[a]: /u"],
   ["Indent a definition into a code block", "[a]\n\n[a]: /u", 5, "", "    "],
+  [
+    "Invalidate an earlier shortcut by indenting the second definition",
+    "[b]\n\n[a]: /u\n   [b]: /v",
+    13,
+    "",
+    " ",
+  ],
   [
     "Move a trailing form feed from a definition to the line above a Setext underline",
     "[a]: /u\f\n===\n\n[a]",
@@ -141,6 +151,8 @@ for (const [name, source, startIndex, remove, insert] of [
   ],
   ["Turn a paragraph into a two-column table", "a | b\n--- |", 11, "", " ---"],
   ["Center the first table column", "a|b\n:---|--", 8, "", ":"],
+  ["Continue a table across a single pipe", "a|b\n-|-\n\nc|d", 8, "", "|"],
+  ["Add an empty cell to a row with one pipe", "a\n:-\n|", 6, "", "|"],
   [
     "Add an extra column under a lazy list header",
     "- a\n |b|c\n  -|-",
@@ -150,6 +162,14 @@ for (const [name, source, startIndex, remove, insert] of [
   ],
   ["Turn a numbered task into ordinary text", "12) [x] a", 2, ")", ""],
   ["Nest the second list item", "- one\n- two", 6, "", "  "],
+  ["End an item with a second blank line", "-\n  a\n\n  b", 6, "", "\n"],
+  [
+    "Move the first paragraph onto the marker line",
+    "-\n  a\n\n\n  b",
+    1,
+    "\n  ",
+    " ",
+  ],
   [
     "Continue an item across a quoted blank line",
     "> - a \n>\n> b",
@@ -165,6 +185,15 @@ for (const [name, source, startIndex, remove, insert] of [
   ["Make math into a code span", "$`x`$", 0, "$", ""],
   ["Extend display math over a heading", "$$\n# x\n\na", 7, "", "$$\n"],
   ["Open display math inside a quote", "> $$\n> x\n> $", 12, "", "$"],
+  ["Add a second space before display math", "a \n$$x$$", 2, "", " "],
+  ["Escape a hard break before display math", "a\\\n$$x$$", 2, "", "\\"],
+  [
+    "Close display math after a quoted hard break",
+    "> a\\\n> $$\n> x\n> $",
+    17,
+    "",
+    "$",
+  ],
   ["Turn display math into indented code", "$$x$$", 0, "", "    "],
   ["Close a span containing emphasis", "`*abc*", 6, "", "`"],
   ["Escape a table pipe", "a|b\n-|---\nx|y|z", 11, "", "\\"],
@@ -195,6 +224,9 @@ for (const [name, source, startIndex, remove, insert] of [
   ],
   ["Change a decimal reference to hexadecimal", "&#65;", 2, "", "x"],
   ["Remove the semicolon of a numeric reference", "a &#65; b", 6, ";", ""],
+  ["Escape a reference in a link destination", "[x](a&amp;b)", 5, "", "\\"],
+  ["Complete a reference in a definition title", '[x]: u "&#65"', 12, "", ";"],
+  ["Escape a reference in fence info", "~~~a&amp;b\nx\n~~~", 4, "", "\\"],
   [
     "Complete an email address with a character reference",
     "a&#64b.c",
@@ -232,6 +264,14 @@ for (const [name, source, startIndex, remove, insert] of [
     "\n\n[r]: /u",
   ],
   ["Invalidate a nested link", "[a [b](c) [d] e](f)", 8, ")", ""],
+  ["End an email domain with a second period", "a@b.c.d", 6, "", "."],
+  [
+    "Supply an XMPP resource before a final period",
+    "xmpp:a@b.c/.",
+    11,
+    "",
+    "d",
+  ],
   ["Join the last two XMPP resource parts", "xmpp:a@b.c/d/e", 12, "/", "@"],
   ["Change domain letters to a symbol", "https://例え.テスト", 8, "例え", "😀"],
   [

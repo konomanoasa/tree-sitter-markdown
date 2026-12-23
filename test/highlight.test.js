@@ -275,6 +275,38 @@ test("Every part of a valid character reference has the same capture", () => {
   ]);
 });
 
+test("References and escapes have separate captures in link targets and fence info", () => {
+  const tree = createParser().parse(
+    '[x](u&amp;v "t&#65;")\n~~~c\\+&#x41;\n&amp;\n~~~',
+  );
+  assert.deepEqual(captures(tree), [
+    ["[", "punctuation.bracket"],
+    ["x", "markup.link.label"],
+    ["]", "punctuation.bracket"],
+    ["(", "punctuation.bracket"],
+    ["u", "markup.link.url"],
+    ["&", "character.special"],
+    ["amp", "character.special"],
+    [";", "character.special"],
+    ["v", "markup.link.url"],
+    ['"', "punctuation.delimiter"],
+    ["t", "string"],
+    ["&#", "character.special"],
+    ["65", "character.special"],
+    [";", "character.special"],
+    ['"', "punctuation.delimiter"],
+    [")", "punctuation.bracket"],
+    ["~~~", "punctuation.delimiter"],
+    ["c", "label"],
+    ["\\+", "string.escape"],
+    ["&#x", "character.special"],
+    ["41", "character.special"],
+    [";", "character.special"],
+    ["&amp;", "markup.raw.block"],
+    ["~~~", "punctuation.delimiter"],
+  ]);
+});
+
 test("Only table alignment colons receive special punctuation", () => {
   const tree = createParser().parse("a|b\n:---:|--:\n\n[a]: /u");
   assert.deepEqual(captures(tree), [

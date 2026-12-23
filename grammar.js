@@ -12,7 +12,13 @@ const math = ($, body) =>
     field("closing", alias($._math_close, $.math_delimiter)),
   );
 
-const linkPart = ($, leaf) => choice(leaf, $.backslash_escape);
+const valuePart = ($, leaf) =>
+  choice(leaf, $.backslash_escape, $.character_reference);
+
+const value = ($, leaf) => {
+  const content = valuePart($, leaf);
+  return seq(content, repeat(choice(content, $._more)));
+};
 
 const htmlBody = ($, text, ...closing) =>
   seq(repeat(choice(text, $._html_gap)), choice(seq(...closing), $._html_stop));
@@ -27,7 +33,7 @@ const quotedHtml = ($, ...content) =>
 const title = ($, open, opening, close = open, closing = opening) =>
   seq(
     alias(open, opening),
-    repeat(part($, "title", linkPart($, $.link_title))),
+    repeat(part($, "title", valuePart($, $.link_title))),
     alias(close, closing),
   );
 
@@ -59,7 +65,7 @@ export default grammar({
     $.math_text,
     $._math_close,
     $.code_fence,
-    $.info_string,
+    $.info_string_text,
     $._code_line,
     $._closing,
     $._newline,
@@ -274,6 +280,7 @@ export default grammar({
           seq($._closing, $._line_prefix, field("closing", $.code_fence)),
         ),
       ),
+    info_string: ($) => value($, $.info_string_text),
     math_block: ($) =>
       seq(
         $._display,
@@ -561,13 +568,10 @@ export default grammar({
         optional(seq($._title, repeat($.block_quote_marker))),
       ),
     _label: ($) => {
-      const label = linkPart($, $.link_label);
+      const label = choice($.link_label, $.backslash_escape);
       return seq(field("label", label), repeat(part($, "label", label)));
     },
-    link_destination: ($) => {
-      const destination = linkPart($, $.destination_text);
-      return prec.right(seq(destination, repeat(choice(destination, $._more))));
-    },
+    link_destination: ($) => prec.right(value($, $.destination_text)),
     _destination: ($) =>
       choice(
         field("destination", $.link_destination),

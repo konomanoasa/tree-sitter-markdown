@@ -141,6 +141,26 @@ for (const [name, newline] of [
     }
   });
 
+  test(`Spaces and tabs before ${name} still count toward a list item's blank line limit`, () => {
+    const parser = createParser();
+    for (const [item, gap] of [
+      ["-", "  "],
+      [`-\t${newline}  a`, `  ${newline}\t`],
+    ]) {
+      const source = `${item}${newline}${gap}${newline}  b`;
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false, source);
+      assert.deepEqual(
+        root.namedChildren.map((node) => [node.type, node.text]),
+        [
+          ["list", item],
+          ["paragraph", "b"],
+        ],
+        source,
+      );
+    }
+  });
+
   test(`${name} continues a footnote only after two trailing spaces`, () => {
     const body = `[^n]: a  ${newline}b`;
     const source = `${body} ${newline}c`;
@@ -159,6 +179,32 @@ for (const [name, newline] of [
     );
   });
 
+  test(`${name} ends the hard break immediately before display math`, () => {
+    const parser = createParser();
+    for (const marker of ["\\", "  ", "   "]) {
+      const line = `a${marker}${newline}`;
+      const root = parser.parse(`${line}$$x$$`).rootNode;
+      assert.equal(root.hasError, false);
+      assert.deepEqual(
+        root.namedChildren.map((node) => [node.type, node.text]),
+        [
+          ["paragraph", line],
+          ["math_block", "$$x$$"],
+        ],
+      );
+      assert.deepEqual(
+        root.namedChildren[0].namedChildren.map((node) => [
+          node.type,
+          node.text,
+        ]),
+        [
+          ["text", "a"],
+          ["hard_line_break", marker + newline],
+        ],
+      );
+    }
+  });
+
   test(`${name} preserves both sides of a blank line and the final newline`, () => {
     const source = `猫\t🐾${newline}${newline}z${newline}`;
     const root = createParser().parse(source).rootNode;
@@ -170,6 +216,25 @@ for (const [name, newline] of [
     );
   });
 }
+
+test("Only a hard break directly before display math extends the paragraph", () => {
+  const parser = createParser();
+  for (const [source, expected] of [
+    ["a \n$$x$$", "a"],
+    ["a \t\n$$x$$", "a"],
+    ["a\\ \n$$x$$", "a\\"],
+    ["a\\\\\n$$x$$", "a\\\\"],
+    ["a\\\n\n$$x$$", "a\\"],
+    ["a\\\n# h", "a\\"],
+    ["a\\\n```math\nx\n```", "a\\"],
+  ]) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    const [paragraph] = root.namedChildren;
+    assert.equal(paragraph.type, "paragraph", source);
+    assert.equal(paragraph.text, expected, source);
+  }
+});
 
 test("Quote markers separate comment text after the line ending", () => {
   const parser = createParser();

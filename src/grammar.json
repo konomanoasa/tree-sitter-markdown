@@ -792,6 +792,57 @@
         }
       ]
     },
+    "info_string": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "info_string_text"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "backslash_escape"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "character_reference"
+            }
+          ]
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "info_string_text"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "character_reference"
+                  }
+                ]
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_more"
+              }
+            ]
+          }
+        }
+      ]
+    },
     "math_block": {
       "type": "SEQ",
       "members": [
@@ -2880,6 +2931,10 @@
               {
                 "type": "SYMBOL",
                 "name": "backslash_escape"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "character_reference"
               }
             ]
           },
@@ -2898,6 +2953,10 @@
                     {
                       "type": "SYMBOL",
                       "name": "backslash_escape"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "character_reference"
                     }
                   ]
                 },
@@ -2996,6 +3055,10 @@
                         {
                           "type": "SYMBOL",
                           "name": "backslash_escape"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "character_reference"
                         }
                       ]
                     }
@@ -3048,6 +3111,10 @@
                         {
                           "type": "SYMBOL",
                           "name": "backslash_escape"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "character_reference"
                         }
                       ]
                     }
@@ -3100,6 +3167,10 @@
                         {
                           "type": "SYMBOL",
                           "name": "backslash_escape"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "character_reference"
                         }
                       ]
                     }
@@ -3255,7 +3326,7 @@
     },
     {
       "type": "SYMBOL",
-      "name": "info_string"
+      "name": "info_string_text"
     },
     {
       "type": "SYMBOL",

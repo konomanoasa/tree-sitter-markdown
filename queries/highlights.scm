@@ -42,7 +42,7 @@
 (indented_code_block
   (code_text) @markup.raw.block)
 
-(info_string) @label
+(info_string_text) @label
 
 (math_text) @markup.math
 

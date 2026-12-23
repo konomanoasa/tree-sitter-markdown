@@ -763,17 +763,23 @@ x&lpar;a@b.c x&ast;d@e.f x&midast;g@h.i x&Tab;j@k.l x&NewLine;m@n.o
 0:62 - 0:67         email_address `m@n.o`
 
 ==================
-Email accepts a final digit but rejects empty segments and a final hyphen
+Email domains allow a final digit and stop before consecutive periods
 :cst
 ==================
-a@b.c1 a@.b a@b..c a@b.c- a@b.c..d
+a@b.c1 a@.b a@b..c a@b.c- a@b.c..d mailto:a@b.c..d
 ---
 
-0:0  - 0:34   document
-0:0  - 0:34     paragraph
+0:0  - 0:50   document
+0:0  - 0:50     paragraph
 0:0  - 0:6        extended_autolink
 0:0  - 0:6          email_address `a@b.c1`
-0:6  - 0:34       text ` a@.b a@b..c a@b.c- a@b.c..d`
+0:6  - 0:26       text ` a@.b a@b..c a@b.c- `
+0:26 - 0:31       extended_autolink
+0:26 - 0:31         email_address `a@b.c`
+0:31 - 0:35       text `..d `
+0:35 - 0:47       extended_autolink
+0:35 - 0:47         uri `mailto:a@b.c`
+0:47 - 0:50       text `..d`
 
 ==================
 Emphasis delimiters are outside the enclosed email address

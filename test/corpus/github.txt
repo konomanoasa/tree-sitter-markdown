@@ -180,7 +180,7 @@ A link destination on the following line does not define a footnote
     (code_text)))
 
 ==================
-An indented footnote line after a link reference definition defines a link label
+A four-column indent after a definition keeps a footnote marker in the paragraph
 ==================
 [a]: /u
     [^b]: c
@@ -193,13 +193,10 @@ An indented footnote line after a link reference definition defines a link label
     label: (link_label)
     destination: (link_destination
       (destination_text)))
-  (link_reference_definition
-    label: (link_label)
-    destination: (link_destination
-      (destination_text)))
   (paragraph
-    (link
-      (text))))
+    (text))
+  (paragraph
+    (text)))
 
 ==================
 A footnote definition line is not a table header but a table may follow it
@@ -476,7 +473,7 @@ x
 ==================
 A lazy line opens block math only if the containers it continues close it
 ==================
-> a
+> a\
 $$
 b
 $$
@@ -524,6 +521,46 @@ $$
       (text))))
 
 ==================
+The hard break before display math belongs to the preceding paragraph
+==================
+**a**\
+$$x$$
+
+> - [x] b\
+>   $$
+>   y
+>   $$
+---
+
+(document
+  (paragraph
+    (strong_emphasis
+      (strong_emphasis_delimiter)
+      (text)
+      (strong_emphasis_delimiter))
+    (hard_line_break))
+  (math_block
+    opening: (math_delimiter)
+    (math_text)
+    closing: (math_delimiter))
+  (block_quote
+    (block_quote_marker)
+    (list
+      (task_list_item
+        (list_marker)
+        (task_checked)
+        (paragraph
+          (text)
+          (hard_line_break))
+        (block_quote_marker)
+        (math_block
+          opening: (math_delimiter)
+          (block_quote_marker)
+          (math_text)
+          (block_quote_marker)
+          closing: (math_delimiter))))))
+
+==================
 Single line display math interrupts a paragraph and leaves code fences intact
 ==================
 p
@@ -550,11 +587,13 @@ graph TD
     (text))
   (fenced_code_block
     opening: (code_fence)
-    (info_string)
+    (info_string
+      (info_string_text))
     (code_text)
     closing: (code_fence))
   (fenced_code_block
     opening: (code_fence)
-    (info_string)
+    (info_string
+      (info_string_text))
     (code_text)
     closing: (code_fence)))

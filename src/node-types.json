@@ -891,6 +891,10 @@
             "named": true
           },
           {
+            "type": "character_reference",
+            "named": true
+          },
+          {
             "type": "link_title",
             "named": true
           }
@@ -986,6 +990,29 @@
         },
         {
           "type": "code_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "info_string",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
+          "type": "character_reference",
+          "named": true
+        },
+        {
+          "type": "info_string_text",
           "named": true
         }
       ]
@@ -1103,6 +1130,10 @@
             "named": true
           },
           {
+            "type": "character_reference",
+            "named": true
+          },
+          {
             "type": "link_title",
             "named": true
           }
@@ -1197,6 +1228,10 @@
           "named": true
         },
         {
+          "type": "character_reference",
+          "named": true
+        },
+        {
           "type": "destination_text",
           "named": true
         }
@@ -1237,6 +1272,10 @@
         "types": [
           {
             "type": "backslash_escape",
+            "named": true
+          },
+          {
+            "type": "character_reference",
             "named": true
           },
           {
@@ -2222,7 +2261,7 @@
     "named": true
   },
   {
-    "type": "info_string",
+    "type": "info_string_text",
     "named": true
   },
   {

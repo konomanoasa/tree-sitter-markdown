@@ -136,9 +136,34 @@ A shorter run cannot close a fenced block
 (document
   (fenced_code_block
     opening: (code_fence)
-    (info_string)
+    (info_string
+      (info_string_text))
     (code_text)
     closing: (code_fence)))
+
+==================
+Fence info separates escapes and references while code stays literal
+:cst
+==================
+~~~ c\+&amp;\&amp;
+c\+&amp;\&amp;
+~~~
+---
+
+0:0  - 2:3    document
+0:0  - 2:3      fenced_code_block
+0:0  - 0:3        opening: code_fence `~~~`
+0:4  - 0:18       info_string
+0:4  - 0:5          info_string_text `c`
+0:5  - 0:7          backslash_escape `\\+`
+0:7  - 0:12         character_reference
+0:7  - 0:8            "&"
+0:8  - 0:11           name: reference_name `amp`
+0:11 - 0:12           ";"
+0:12 - 0:14         backslash_escape `\\&`
+0:14 - 0:18         info_string_text `amp;`
+1:0  - 1:14       code_text `c\\+&amp;\\&amp;`
+2:0  - 2:3        closing: code_fence `~~~`
 
 ==================
 A script block ends on its closing line
@@ -914,6 +939,117 @@ An empty item cannot continue across a blank line
     (text)))
 
 ==================
+An item with its marker alone allows one blank line between blocks
+==================
+-
+  a
+
+  b
+
+
+  c
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))
+      (paragraph
+        (text))))
+  (paragraph
+    (text)))
+
+==================
+Two blank lines inside a nested item do not separate the outer blocks
+==================
+-
+  - a
+
+
+    b
+
+
+  c
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (list
+        (list_item
+          (list_marker)
+          (paragraph
+            (text))
+          (paragraph
+            (text))))))
+  (paragraph
+    (text)))
+
+==================
+Quoted blank lines after a task belong to the quote when the list ends
+==================
+> 1.
+>    [x] a
+>
+>
+>    b
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (list
+      (task_list_item
+        (list_number)
+        (list_marker)
+        (block_quote_marker)
+        (task_checked)
+        (paragraph
+          (text))))
+    (block_quote_marker)
+    (block_quote_marker)
+    (block_quote_marker)
+    (paragraph
+      (text))))
+
+==================
+The blank line limit excludes fenced code and resets on the next item
+==================
+-
+  ~~~
+  a
+
+
+  b
+  ~~~
+
+
+- c
+
+
+  d
+---
+
+(document
+  (list
+    (list_item
+      (list_marker)
+      (fenced_code_block
+        opening: (code_fence)
+        (code_text)
+        (code_text)
+        closing: (code_fence)))
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))
+      (paragraph
+        (text)))))
+
+==================
 An item that begins with a definition continues across several blank lines
 ==================
 - [a]: /u
@@ -932,6 +1068,29 @@ An item that begins with a definition continues across several blank lines
           (destination_text)))
       (paragraph
         (text)))))
+
+==================
+The widest ordered item requires all seventeen columns after blank lines
+==================
+   123456789.    a
+
+
+                 b
+
+                c
+---
+
+(document
+  (list
+    (list_item
+      (list_number)
+      (list_marker)
+      (paragraph
+        (text))
+      (paragraph
+        (text))))
+  (indented_code_block
+    (code_text)))
 
 ==================
 A tab advances through two levels of list indentation
@@ -994,17 +1153,55 @@ Further blank lines keep the sibling of an empty item
         (text)))))
 
 ==================
-An ordered list can start outside an uncontinued quote
+A lazy quote keeps a later number and an empty marker until a list starts at one
 ==================
 > alpha
 2. beta
++
+1. gamma
 ---
 
 (document
   (block_quote
     (block_quote_marker)
     (paragraph
+      (text)
+      (soft_line_break)
+      (text)
+      (soft_line_break)
       (text)))
+  (list
+    (list_item
+      (list_number)
+      (list_marker)
+      (paragraph
+        (text)))))
+
+==================
+A later number continues a nested quote only at the item content margin
+==================
+1. > a
+   2. b
+2. c
+3) d
+---
+
+(document
+  (list
+    (list_item
+      (list_number)
+      (list_marker)
+      (block_quote
+        (block_quote_marker)
+        (paragraph
+          (text)
+          (soft_line_break)
+          (text))))
+    (list_item
+      (list_number)
+      (list_marker)
+      (paragraph
+        (text))))
   (list
     (list_item
       (list_number)
@@ -1036,7 +1233,28 @@ A slash directly after the name starts no block of literal HTML
     (html_text)))
 
 ==================
-A complete HTML tag outside a list starts a block
+A type 7 tag continues a lazy quote but a type 6 tag starts a block
+==================
+> a
+<b>
+<div>
+---
+
+(document
+  (block_quote
+    (block_quote_marker)
+    (paragraph
+      (text)
+      (soft_line_break)
+      (inline_html
+        (start_tag
+          name: (tag_name)))))
+  (html_block
+    (start_tag
+      name: (tag_name))))
+
+==================
+A type 7 tag without list indentation stays in the item paragraph
 ==================
 - alpha
 <i>
@@ -1047,10 +1265,11 @@ A complete HTML tag outside a list starts a block
     (list_item
       (list_marker)
       (paragraph
-        (text))))
-  (html_block
-    (start_tag
-      name: (tag_name))))
+        (text)
+        (soft_line_break)
+        (inline_html
+          (start_tag
+            name: (tag_name)))))))
 
 ==================
 An explicit quote continuation keeps a later number and tag in the paragraph

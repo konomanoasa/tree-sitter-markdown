@@ -74,6 +74,18 @@ for (const { name, source, type, count } of [
     count: 2,
   },
   {
+    name: "Fence info resumes between escapes and references without splitting the code",
+    source: `~~~${"x\\+&#65;".repeat(spanningCount)}\n&#65;\n~~~`,
+    type: "character_reference",
+    count: spanningCount,
+  },
+  {
+    name: "References in a bare destination and title survive scanner queue cuts",
+    source: `[a](${"&amp;".repeat(spanningCount)} "${"&#x41;".repeat(spanningCount)}")`,
+    type: "character_reference",
+    count: 2 * spanningCount,
+  },
+  {
     name: "A label of 999 non-ASCII code points matches before case folding",
     source: reference("ß".repeat(maxLabelLength)),
     type: "link",

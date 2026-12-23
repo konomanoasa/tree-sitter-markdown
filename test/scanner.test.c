@@ -432,6 +432,23 @@ static void expect_bounded_reads(const char *source, size_t length) {
   assert(advances < 8 * length);
 }
 
+static void
+test_references_in_link_targets_and_fence_info_have_bounded_reads(void) {
+  static const char *const cases[][2] =
+    {{"[x](", ")"}, {"[x]: u '", "'"}, {"~~~", "\n~~~"}};
+  enum { REFERENCES = 4000 };
+  char source[5 * REFERENCES + 16];
+  for (size_t i = 0; i < COUNT(cases); i++) {
+    size_t start = strlen(cases[i][0]), end = start + 5 * REFERENCES;
+    memcpy(source, cases[i][0], start);
+    for (size_t pos = start; pos < end; pos += 5)
+      memcpy(source + pos, "&amp;", 5);
+    size_t suffix = strlen(cases[i][1]);
+    memcpy(source + end, cases[i][1], suffix);
+    expect_bounded_reads(source, end + suffix);
+  }
+}
+
 static void test_unclosed_tick_math_is_not_searched_again_after_a_cut(void) {
   enum { UNITS = 8000, LENGTH = 4 * UNITS };
   static char source[LENGTH];
@@ -466,6 +483,7 @@ int main(void) {
   test_cut_definition_goes_on_in_other_text();
   test_distinct_backtick_runs_do_not_rescan_the_tail_after_a_cut();
   test_inline_attributes_do_not_rescan_the_tail_after_a_cut();
+  test_references_in_link_targets_and_fence_info_have_bounded_reads();
   test_unclosed_tick_math_is_not_searched_again_after_a_cut();
   test_opening_a_starred_list_leaves_the_later_text_unread();
   test_items_that_end_together_share_the_blank_lines_read();
