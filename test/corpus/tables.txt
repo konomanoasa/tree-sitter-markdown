@@ -357,6 +357,8 @@ An escaped pipe inside code is part of the first cell
         (code_span
           (code_span_delimiter)
           (code_text)
+          (backslash_escape)
+          (code_text)
           (code_span_delimiter)))
       (table_cell
         (emphasis
@@ -409,6 +411,119 @@ The backslash before a pipe is gone when escapes and labels are read
 4:5 - 4:6       ":"
 4:7 - 4:9       destination: link_destination
 4:7 - 4:9         destination_text `/u`
+
+==================
+An escaped pipe stands apart in every text of a cell
+:cst
+==================
+`a\\|b` <c d="e\|f" g=\|> <!--\|h--> $i\|j$ | <http://k.l/\|m> http://n.o/\|p <\|q@r.s> [t](\\|u "v\\|") [^w\|x]
+-|-
+
+[^w|x]: y
+---
+
+0:0   - 3:9     document
+0:0   - 1:3       table
+0:0   - 0:112       table_header
+0:0   - 0:43          table_cell
+0:0   - 0:7             code_span
+0:0   - 0:1               code_span_delimiter `\``
+0:1   - 0:3               code_text `a\\`
+0:3   - 0:5               backslash_escape `\\|`
+0:5   - 0:6               code_text `b`
+0:6   - 0:7               code_span_delimiter `\``
+0:7   - 0:8             text ` `
+0:8   - 0:25            inline_html
+0:8   - 0:25              start_tag
+0:8   - 0:9                 "<"
+0:9   - 0:10                name: tag_name `c`
+0:11  - 0:19                attribute
+0:11  - 0:12                  name: attribute_name `d`
+0:12  - 0:13                  "="
+0:13  - 0:19                  value: attribute_value
+0:13  - 0:14                    "\""
+0:14  - 0:15                    attribute_text `e`
+0:15  - 0:17                    backslash_escape `\\|`
+0:17  - 0:18                    attribute_text `f`
+0:18  - 0:19                    "\""
+0:20  - 0:24                attribute
+0:20  - 0:21                  name: attribute_name `g`
+0:21  - 0:22                  "="
+0:22  - 0:24                  value: attribute_value
+0:22  - 0:24                    backslash_escape `\\|`
+0:24  - 0:25                ">"
+0:25  - 0:26            text ` `
+0:26  - 0:36            inline_html
+0:26  - 0:36              comment
+0:26  - 0:30                "<!--"
+0:30  - 0:32                backslash_escape `\\|`
+0:32  - 0:33                comment_text `h`
+0:33  - 0:36                "-->"
+0:36  - 0:37            text ` `
+0:37  - 0:43            inline_math
+0:37  - 0:38              opening: math_delimiter `$`
+0:38  - 0:39              math_text `i`
+0:39  - 0:41              backslash_escape `\\|`
+0:41  - 0:42              math_text `j`
+0:42  - 0:43              closing: math_delimiter `$`
+0:44  - 0:45          "|"
+0:46  - 0:112         table_cell
+0:46  - 0:62            autolink
+0:46  - 0:47              "<"
+0:47  - 0:61              uri
+0:47  - 0:58                uri_text `http://k.l/`
+0:58  - 0:60                backslash_escape `\\|`
+0:60  - 0:61                uri_text `m`
+0:61  - 0:62              ">"
+0:62  - 0:63            text ` `
+0:63  - 0:77            extended_autolink
+0:63  - 0:77              uri
+0:63  - 0:74                uri_text `http://n.o/`
+0:74  - 0:76                backslash_escape `\\|`
+0:76  - 0:77                uri_text `p`
+0:77  - 0:78            text ` `
+0:78  - 0:87            autolink
+0:78  - 0:79              "<"
+0:79  - 0:86              email_address
+0:79  - 0:81                backslash_escape `\\|`
+0:81  - 0:86                email_address_text `q@r.s`
+0:86  - 0:87              ">"
+0:87  - 0:88            text ` `
+0:88  - 0:104           link
+0:88  - 0:89              "["
+0:89  - 0:90              text `t`
+0:90  - 0:91              "]"
+0:91  - 0:92              "("
+0:92  - 0:96              destination: link_destination
+0:92  - 0:95                backslash_escape `\\\\|`
+0:95  - 0:96                destination_text `u`
+0:97  - 0:98              "\""
+0:98  - 0:99              title: link_title `v`
+0:99  - 0:102             title: backslash_escape `\\\\|`
+0:102 - 0:103             "\""
+0:103 - 0:104             ")"
+0:104 - 0:105           text ` `
+0:105 - 0:112           footnote_reference
+0:105 - 0:106             "["
+0:106 - 0:107             "^"
+0:107 - 0:108             label: footnote_label `w`
+0:108 - 0:110             label: backslash_escape `\\|`
+0:110 - 0:111             label: footnote_label `x`
+0:111 - 0:112             "]"
+1:0   - 1:3         table_delimiter_row
+1:0   - 1:1           table_alignment
+1:0   - 1:1             table_delimiter `-`
+1:1   - 1:2           "|"
+1:2   - 1:3           table_alignment
+1:2   - 1:3             table_delimiter `-`
+3:0   - 3:9       footnote_definition
+3:0   - 3:1         "["
+3:1   - 3:2         "^"
+3:2   - 3:5         label: footnote_label `w|x`
+3:5   - 3:6         "]"
+3:6   - 3:7         ":"
+3:8   - 3:9         paragraph
+3:8   - 3:9           text `y`
 
 ==================
 A quoted table holds its rows and the markers between them

@@ -1262,12 +1262,21 @@
                       "type": "CHOICE",
                       "members": [
                         {
-                          "type": "SYMBOL",
-                          "name": "attribute_text"
+                          "type": "CHOICE",
+                          "members": [
+                            {
+                              "type": "SYMBOL",
+                              "name": "attribute_text"
+                            },
+                            {
+                              "type": "SYMBOL",
+                              "name": "character_reference"
+                            }
+                          ]
                         },
                         {
                           "type": "SYMBOL",
-                          "name": "character_reference"
+                          "name": "backslash_escape"
                         },
                         {
                           "type": "SYMBOL",
@@ -1313,12 +1322,21 @@
                       "type": "CHOICE",
                       "members": [
                         {
-                          "type": "SYMBOL",
-                          "name": "attribute_text"
+                          "type": "CHOICE",
+                          "members": [
+                            {
+                              "type": "SYMBOL",
+                              "name": "attribute_text"
+                            },
+                            {
+                              "type": "SYMBOL",
+                              "name": "character_reference"
+                            }
+                          ]
                         },
                         {
                           "type": "SYMBOL",
-                          "name": "character_reference"
+                          "name": "backslash_escape"
                         },
                         {
                           "type": "SYMBOL",
@@ -1360,6 +1378,10 @@
                   },
                   {
                     "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  },
+                  {
+                    "type": "SYMBOL",
                     "name": "character_reference"
                   }
                 ]
@@ -1370,12 +1392,21 @@
                   "type": "CHOICE",
                   "members": [
                     {
-                      "type": "SYMBOL",
-                      "name": "attribute_text"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "character_reference"
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "attribute_text"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "backslash_escape"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "character_reference"
+                        }
+                      ]
                     },
                     {
                       "type": "SYMBOL",
@@ -1412,6 +1443,10 @@
                   {
                     "type": "SYMBOL",
                     "name": "comment_text"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
                   },
                   {
                     "type": "SYMBOL",
@@ -1491,6 +1526,10 @@
                   {
                     "type": "SYMBOL",
                     "name": "processing_text"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
                   },
                   {
                     "type": "SYMBOL",
@@ -1574,6 +1613,10 @@
                   },
                   {
                     "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  },
+                  {
+                    "type": "SYMBOL",
                     "name": "_html_gap"
                   }
                 ]
@@ -1643,31 +1686,12 @@
           "members": [
             {
               "type": "SYMBOL",
-              "name": "_doctype_head"
+              "name": "_doctype_body"
             },
             {
               "type": "BLANK"
             }
           ]
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "declaration_text"
-              },
-              {
-                "type": "REPEAT",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_html_gap"
-                }
-              }
-            ]
-          }
         },
         {
           "type": "CHOICE",
@@ -1689,16 +1713,12 @@
         }
       ]
     },
-    "_doctype_head": {
+    "_doctype_body": {
       "type": "SEQ",
       "members": [
         {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "doctype_name"
-          }
+          "type": "SYMBOL",
+          "name": "_doctype_name"
         },
         {
           "type": "REPEAT",
@@ -1718,8 +1738,91 @@
               "type": "BLANK"
             }
           ]
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "declaration_text"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  }
+                ]
+              },
+              {
+                "type": "REPEAT",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_html_gap"
+                }
+              }
+            ]
+          }
         }
       ]
+    },
+    "_doctype_name": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "doctype_name"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "backslash_escape"
+                }
+              ]
+            }
+          },
+          {
+            "type": "REPEAT",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "name",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "doctype_name"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "backslash_escape"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_more"
+                }
+              ]
+            }
+          }
+        ]
+      }
     },
     "_doctype_external": {
       "type": "CHOICE",
@@ -1878,6 +1981,10 @@
                     },
                     {
                       "type": "SYMBOL",
+                      "name": "backslash_escape"
+                    },
+                    {
+                      "type": "SYMBOL",
                       "name": "_html_gap"
                     }
                   ]
@@ -1922,6 +2029,10 @@
                     {
                       "type": "SYMBOL",
                       "name": "doctype_identifier_text"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "backslash_escape"
                     },
                     {
                       "type": "SYMBOL",
@@ -2006,6 +2117,10 @@
                   {
                     "type": "SYMBOL",
                     "name": "cdata_text"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
                   },
                   {
                     "type": "SYMBOL",
@@ -2267,12 +2382,63 @@
           "value": "^"
         },
         {
-          "type": "FIELD",
-          "name": "label",
-          "content": {
-            "type": "SYMBOL",
-            "name": "footnote_label"
-          }
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "label",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "footnote_label"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "character_reference"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "FIELD",
+                    "name": "label",
+                    "content": {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "footnote_label"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "backslash_escape"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "character_reference"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_split"
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "type": "ALIAS",
@@ -2493,6 +2659,162 @@
         }
       ]
     },
+    "uri": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "uri_text"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_address_text"
+                  },
+                  "named": true,
+                  "value": "uri_text"
+                }
+              ]
+            },
+            {
+              "type": "SYMBOL",
+              "name": "backslash_escape"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "character_reference"
+            }
+          ]
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_uri"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "uri_text"
+                      },
+                      {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_address_text"
+                        },
+                        "named": true,
+                        "value": "uri_text"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "character_reference"
+                  }
+                ]
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_more"
+              }
+            ]
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_end"
+        }
+      ]
+    },
+    "email_address": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_address_text"
+              },
+              "named": true,
+              "value": "email_address_text"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "backslash_escape"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "character_reference"
+            }
+          ]
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_email_address"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_address_text"
+                    },
+                    "named": true,
+                    "value": "email_address_text"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "backslash_escape"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "character_reference"
+                  }
+                ]
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_more"
+              }
+            ]
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_end"
+        }
+      ]
+    },
     "inline_math": {
       "type": "SEQ",
       "members": [
@@ -2510,8 +2832,47 @@
           }
         },
         {
-          "type": "SYMBOL",
-          "name": "math_text"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "math_text"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "backslash_escape"
+                }
+              ]
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "math_text"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "backslash_escape"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_more"
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "type": "FIELD",
@@ -2548,6 +2909,10 @@
               {
                 "type": "SYMBOL",
                 "name": "code_text"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "backslash_escape"
               },
               {
                 "type": "SYMBOL",
@@ -2880,6 +3245,10 @@
               {
                 "type": "SYMBOL",
                 "name": "backslash_escape"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "character_reference"
               }
             ]
           }
@@ -2902,6 +3271,10 @@
                     {
                       "type": "SYMBOL",
                       "name": "backslash_escape"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "character_reference"
                     }
                   ]
                 }
@@ -3199,22 +3572,12 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_bare_uri"
-          },
-          "named": true,
-          "value": "uri"
+          "type": "SYMBOL",
+          "name": "uri"
         },
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_bare_email"
-          },
-          "named": true,
-          "value": "email_address"
+          "type": "SYMBOL",
+          "name": "email_address"
         }
       ]
     }
@@ -3590,11 +3953,19 @@
     },
     {
       "type": "SYMBOL",
-      "name": "uri"
+      "name": "_uri"
     },
     {
       "type": "SYMBOL",
-      "name": "email_address"
+      "name": "uri_text"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_email_address"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_address_text"
     },
     {
       "type": "SYMBOL",
@@ -3663,14 +4034,6 @@
     {
       "type": "SYMBOL",
       "name": "link_title"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_bare_uri"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_bare_email"
     },
     {
       "type": "SYMBOL",

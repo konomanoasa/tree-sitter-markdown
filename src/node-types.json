@@ -130,6 +130,10 @@
           "named": true
         },
         {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
           "type": "block_quote_marker",
           "named": true
         },
@@ -339,6 +343,10 @@
       "required": true,
       "types": [
         {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
           "type": "block_quote_marker",
           "named": true
         },
@@ -388,6 +396,10 @@
       "required": true,
       "types": [
         {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
           "type": "block_quote_marker",
           "named": true
         },
@@ -411,6 +423,10 @@
       "required": false,
       "types": [
         {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
           "type": "block_quote_marker",
           "named": true
         },
@@ -429,6 +445,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
         {
           "type": "block_quote_marker",
           "named": true
@@ -449,9 +469,13 @@
     "named": true,
     "fields": {
       "name": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "backslash_escape",
+            "named": true
+          },
           {
             "type": "doctype_name",
             "named": true
@@ -484,6 +508,10 @@
       "required": true,
       "types": [
         {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
           "type": "block_quote_marker",
           "named": true
         },
@@ -506,6 +534,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
         {
           "type": "block_quote_marker",
           "named": true
@@ -584,6 +616,29 @@
         },
         {
           "type": "thematic_break",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "email_address",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
+          "type": "character_reference",
+          "named": true
+        },
+        {
+          "type": "email_address_text",
           "named": true
         }
       ]
@@ -766,9 +821,17 @@
     "named": true,
     "fields": {
       "label": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
+          {
+            "type": "backslash_escape",
+            "named": true
+          },
+          {
+            "type": "character_reference",
+            "named": true
+          },
           {
             "type": "footnote_label",
             "named": true
@@ -777,9 +840,13 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        },
         {
           "type": "paragraph",
           "named": true
@@ -792,15 +859,33 @@
     "named": true,
     "fields": {
       "label": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
+          {
+            "type": "backslash_escape",
+            "named": true
+          },
+          {
+            "type": "character_reference",
+            "named": true
+          },
           {
             "type": "footnote_label",
             "named": true
           }
         ]
       }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_quote_marker",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -874,6 +959,10 @@
         "types": [
           {
             "type": "backslash_escape",
+            "named": true
+          },
+          {
+            "type": "character_reference",
             "named": true
           },
           {
@@ -1083,9 +1172,13 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
         {
           "type": "math_text",
           "named": true
@@ -1113,6 +1206,10 @@
         "types": [
           {
             "type": "backslash_escape",
+            "named": true
+          },
+          {
+            "type": "character_reference",
             "named": true
           },
           {
@@ -1258,6 +1355,10 @@
         "types": [
           {
             "type": "backslash_escape",
+            "named": true
+          },
+          {
+            "type": "character_reference",
             "named": true
           },
           {
@@ -1525,6 +1626,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
         {
           "type": "block_quote_marker",
           "named": true
@@ -2085,6 +2190,29 @@
     "fields": {}
   },
   {
+    "type": "uri",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "backslash_escape",
+          "named": true
+        },
+        {
+          "type": "character_reference",
+          "named": true
+        },
+        {
+          "type": "uri_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "!",
     "named": false
   },
@@ -2241,7 +2369,7 @@
     "named": true
   },
   {
-    "type": "email_address",
+    "type": "email_address_text",
     "named": true
   },
   {
@@ -2341,7 +2469,7 @@
     "named": true
   },
   {
-    "type": "uri",
+    "type": "uri_text",
     "named": true
   },
   {

@@ -138,7 +138,7 @@ export function createTreeSitter() {
         env: {
           ...process.env,
           ...(process.platform === "darwin"
-            ? { CC: process.env.CC ?? "/opt/homebrew/opt/llvm/bin/clang" }
+            ? { CC: process.env.CC ?? "clang" }
             : {}),
           APPDATA: directory,
           LOCALAPPDATA: directory,

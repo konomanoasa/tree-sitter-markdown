@@ -15,18 +15,33 @@ const math = ($, body) =>
 const valuePart = ($, leaf) =>
   choice(leaf, $.backslash_escape, $.character_reference);
 
-const value = ($, leaf) => {
-  const content = valuePart($, leaf);
-  return seq(content, repeat(choice(content, $._more)));
+const pieces = ($, piece) => seq(piece, repeat(choice(piece, $._more)));
+
+const value = ($, leaf) => pieces($, valuePart($, leaf));
+
+const address = ($, kind, leaf) =>
+  seq(
+    valuePart($, leaf),
+    kind,
+    repeat(choice(valuePart($, leaf), $._more)),
+    $._end,
+  );
+
+const label = ($, leaf) => {
+  const piece = valuePart($, leaf);
+  return seq(field("label", piece), repeat(part($, "label", piece)));
 };
 
-const htmlBody = ($, text, ...closing) =>
-  seq(repeat(choice(text, $._html_gap)), choice(seq(...closing), $._html_stop));
+const htmlText = ($, text) =>
+  repeat(choice(text, $.backslash_escape, $._html_gap));
 
-const quotedHtml = ($, ...content) =>
+const htmlBody = ($, text, ...closing) =>
+  seq(htmlText($, text), choice(seq(...closing), $._html_stop));
+
+const quotedHtml = ($, text) =>
   choice(
     ...[alias($._double_quote, '"'), alias($._single_quote, "'")].map((quote) =>
-      seq(quote, repeat(choice(...content, $._html_gap)), optional(quote)),
+      seq(quote, htmlText($, text), optional(quote)),
     ),
   );
 
@@ -131,8 +146,10 @@ export default grammar({
     $._semicolon,
     $._lt,
     $._gt,
-    $.uri,
-    $.email_address,
+    $._uri,
+    $.uri_text,
+    $._email_address,
+    $._address_text,
     $._span_open,
     $._span_close,
     $._strong_open,
@@ -150,8 +167,6 @@ export default grammar({
     $._title_open,
     $._title_close,
     $.link_title,
-    $._bare_uri,
-    $._bare_email,
     $._link_open,
     $._link_close,
     $._more,
@@ -357,11 +372,8 @@ export default grammar({
     attribute_value: ($) =>
       prec.right(
         choice(
-          quotedHtml($, $.attribute_text, $.character_reference),
-          seq(
-            choice($.attribute_text, $.character_reference),
-            repeat(choice($.attribute_text, $.character_reference, $._more)),
-          ),
+          quotedHtml($, choice($.attribute_text, $.character_reference)),
+          value($, $.attribute_text),
         ),
       ),
     comment: ($) =>
@@ -394,15 +406,24 @@ export default grammar({
         alias($._bang, "!"),
         $.doctype_keyword,
         repeat($._html_gap),
-        optional($._doctype_head),
-        repeat(seq($.declaration_text, repeat($._html_gap))),
+        optional($._doctype_body),
         choice(alias($._gt, ">"), $._html_stop),
       ),
-    _doctype_head: ($) =>
+    _doctype_body: ($) =>
       seq(
-        field("name", $.doctype_name),
+        $._doctype_name,
         repeat($._html_gap),
         optional($._doctype_external),
+        repeat(
+          seq(
+            choice($.declaration_text, $.backslash_escape),
+            repeat($._html_gap),
+          ),
+        ),
+      ),
+    _doctype_name: ($) =>
+      prec.right(
+        pieces($, field("name", choice($.doctype_name, $.backslash_escape))),
       ),
     _doctype_external: ($) =>
       choice(
@@ -472,7 +493,7 @@ export default grammar({
       seq(
         alias($._note_open, "["),
         alias($._caret, "^"),
-        field("label", $.footnote_label),
+        label($, $.footnote_label),
         alias($._close_label, "]"),
       ),
     _inline: ($) =>
@@ -516,11 +537,24 @@ export default grammar({
       ),
     autolink: ($) =>
       seq(alias($._lt, "<"), choice($.uri, $.email_address), alias($._gt, ">")),
-    inline_math: ($) => math($, $.math_text),
+    uri: ($) =>
+      address(
+        $,
+        $._uri,
+        choice($.uri_text, alias($._address_text, $.uri_text)),
+      ),
+    email_address: ($) =>
+      address(
+        $,
+        $._email_address,
+        alias($._address_text, $.email_address_text),
+      ),
+    inline_math: ($) =>
+      math($, pieces($, choice($.math_text, $.backslash_escape))),
     code_span: ($) =>
       seq(
         alias($._span_open, $.code_span_delimiter),
-        repeat1(choice($.code_text, $._newline, $._split)),
+        repeat1(choice($.code_text, $.backslash_escape, $._newline, $._split)),
         alias($._span_close, $.code_span_delimiter),
       ),
     strong_emphasis: ($) =>
@@ -567,10 +601,7 @@ export default grammar({
         repeat($._split),
         optional(seq($._title, repeat($.block_quote_marker))),
       ),
-    _label: ($) => {
-      const label = choice($.link_label, $.backslash_escape);
-      return seq(field("label", label), repeat(part($, "label", label)));
-    },
+    _label: ($) => label($, $.link_label),
     link_destination: ($) => prec.right(value($, $.destination_text)),
     _destination: ($) =>
       choice(
@@ -587,7 +618,6 @@ export default grammar({
         title($, $._single_quote, "'"),
         title($, $._title_open, "(", $._title_close, ")"),
       ),
-    extended_autolink: ($) =>
-      choice(alias($._bare_uri, $.uri), alias($._bare_email, $.email_address)),
+    extended_autolink: ($) => choice($.uri, $.email_address),
   },
 });

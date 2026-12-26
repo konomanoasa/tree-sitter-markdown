@@ -66,6 +66,7 @@ split-on-trailing-comma = false
 [tool.uv]
 cache-keys = [
     { file = "LICENSE" },
+    { file = "LICENSE-UNICODE" },
     { file = "README.md" },
     { file = "bindings/python/*" },
     { file = "pyproject.toml" },

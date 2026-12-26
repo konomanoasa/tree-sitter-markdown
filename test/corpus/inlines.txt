@@ -83,18 +83,44 @@ An opener that a two-sided run cannot close matches a later closing run
     (text)))
 
 ==================
-A tilde run of another width cancels the open one
+A tilde run pairs only with one of its own width
 ==================
 ~a *b* c~~ d~
+
+~~a~ b~~
+
+~*a~~*
+
+~a ~~b~ c~~
 ---
 
 (document
+  (paragraph
+    (strikethrough
+      (strikethrough_delimiter)
+      (text)
+      (emphasis
+        (emphasis_delimiter)
+        (text)
+        (emphasis_delimiter))
+      (text)
+      (strikethrough_delimiter)))
+  (paragraph
+    (strikethrough
+      (strikethrough_delimiter)
+      (text)
+      (strikethrough_delimiter)))
   (paragraph
     (text)
     (emphasis
       (emphasis_delimiter)
       (text)
-      (emphasis_delimiter))
+      (emphasis_delimiter)))
+  (paragraph
+    (strikethrough
+      (strikethrough_delimiter)
+      (text)
+      (strikethrough_delimiter))
     (text)))
 
 ==================
@@ -191,10 +217,12 @@ a <em>z</em> <https://example.org> <a@example.org> `**b**`
         name: (tag_name)))
     (text)
     (autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)
     (autolink
-      (email_address))
+      (email_address
+        (email_address_text)))
     (text)
     (code_span
       (code_span_delimiter)
@@ -210,10 +238,12 @@ An address in angle brackets takes precedence over markup
 (document
   (paragraph
     (autolink
-      (email_address))
+      (email_address
+        (email_address_text)))
     (text)
     (autolink
-      (email_address))))
+      (email_address
+        (email_address_text)))))
 
 ==================
 Spaces and backslash before continuing lines make hard breaks
@@ -394,6 +424,50 @@ a <![CDATA[ b ]]]> ]]> c
 1:18 - 1:24       text ` ]]> c`
 
 ==================
+The target of an instruction is a name and the space after it separates the text
+:cst
+==================
+a <?php echo 1 ?> <?b?c d?> <?=1?> <?é·x	?>
+---
+
+0:0  - 0:45   document
+0:0  - 0:45     paragraph
+0:0  - 0:2        text `a `
+0:2  - 0:17       inline_html
+0:2  - 0:17         processing_instruction
+0:2  - 0:3            "<"
+0:3  - 0:4            "?"
+0:4  - 0:7            processing_target `php`
+0:8  - 0:15           processing_text `echo 1 `
+0:15 - 0:16           "?"
+0:16 - 0:17           ">"
+0:17 - 0:18       text ` `
+0:18 - 0:27       inline_html
+0:18 - 0:27         processing_instruction
+0:18 - 0:19           "<"
+0:19 - 0:20           "?"
+0:20 - 0:21           processing_target `b`
+0:21 - 0:25           processing_text `?c d`
+0:25 - 0:26           "?"
+0:26 - 0:27           ">"
+0:27 - 0:28       text ` `
+0:28 - 0:34       inline_html
+0:28 - 0:34         processing_instruction
+0:28 - 0:29           "<"
+0:29 - 0:30           "?"
+0:30 - 0:32           processing_text `=1`
+0:32 - 0:33           "?"
+0:33 - 0:34           ">"
+0:34 - 0:35       text ` `
+0:35 - 0:45       inline_html
+0:35 - 0:45         processing_instruction
+0:35 - 0:36           "<"
+0:36 - 0:37           "?"
+0:37 - 0:42           processing_target `é·x`
+0:43 - 0:44           "?"
+0:44 - 0:45           ">"
+
+==================
 An unfinished comment does not hide later markup
 ==================
 a <!-- b <!C d> <![cdata[e]]> <![CDATA[f]]>
@@ -457,7 +531,8 @@ x&#32;http://a.b x&lpar;https://a.b x&#32;www.a.b x&#32;a@b.c
     (character_reference
       digits: (reference_digits))
     (extended_autolink
-      (email_address))))
+      (email_address
+        (email_address_text)))))
 
 ==================
 URL domains accept Unicode letters and decimal digits but not symbols or unassigned characters
@@ -470,10 +545,12 @@ https://😀.example https://᙭.example https://꣼.example
 (document
   (paragraph
     (extended_autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)
     (extended_autolink
-      (uri)))
+      (uri
+        (uri_text))))
   (paragraph
     (text)))
 
@@ -487,13 +564,16 @@ https://a.b' http://x.y; www.a.b&foo1;
 0:0  - 0:38   document
 0:0  - 0:38     paragraph
 0:0  - 0:12       extended_autolink
-0:0  - 0:12         uri `https://a.b'`
+0:0  - 0:12         uri
+0:0  - 0:12           uri_text `https://a.b'`
 0:12 - 0:13       text ` `
 0:13 - 0:24       extended_autolink
-0:13 - 0:24         uri `http://x.y;`
+0:13 - 0:24         uri
+0:13 - 0:24           uri_text `http://x.y;`
 0:24 - 0:25       text ` `
 0:25 - 0:32       extended_autolink
-0:25 - 0:32         uri `www.a.b`
+0:25 - 0:32         uri
+0:25 - 0:32           uri_text `www.a.b`
 0:32 - 0:38       text `&foo1;`
 
 ==================
@@ -514,23 +594,28 @@ https://a.b._!
 0:0  - 8:14   document
 0:0  - 0:10     paragraph
 0:0  - 0:7        extended_autolink
-0:0  - 0:7          uri `www.a.b`
+0:0  - 0:7          uri
+0:0  - 0:7            uri_text `www.a.b`
 0:7  - 0:10       text `_ c`
 2:0  - 2:8      paragraph
 2:0  - 2:7        extended_autolink
-2:0  - 2:7          uri `www.a.b`
+2:0  - 2:7          uri
+2:0  - 2:7            uri_text `www.a.b`
 2:7  - 2:8        text `_`
 4:0  - 4:9      paragraph
 4:0  - 4:7        extended_autolink
-4:0  - 4:7          uri `www.a.b`
+4:0  - 4:7          uri
+4:0  - 4:7            uri_text `www.a.b`
 4:7  - 4:9        text `__`
 6:0  - 6:12     paragraph
 6:0  - 6:10       extended_autolink
-6:0  - 6:10         uri `www._w.w.w`
+6:0  - 6:10         uri
+6:0  - 6:10           uri_text `www._w.w.w`
 6:10 - 6:12       text `__`
 8:0  - 8:14     paragraph
 8:0  - 8:11       extended_autolink
-8:0  - 8:11         uri `https://a.b`
+8:0  - 8:11         uri
+8:0  - 8:11           uri_text `https://a.b`
 8:11 - 8:14       text `._!`
 
 ==================
@@ -545,11 +630,13 @@ http://a.b\__
 0:0  - 2:13   document
 0:0  - 0:10     paragraph
 0:0  - 0:8        extended_autolink
-0:0  - 0:8          uri `www.a.b\\`
+0:0  - 0:8          uri
+0:0  - 0:8            uri_text `www.a.b\\`
 0:8  - 0:10       text `__`
 2:0  - 2:13     paragraph
 2:0  - 2:11       extended_autolink
-2:0  - 2:11         uri `http://a.b\\`
+2:0  - 2:11         uri
+2:0  - 2:11           uri_text `http://a.b\\`
 2:11 - 2:13       text `__`
 
 ==================
@@ -572,7 +659,8 @@ http://bad_host.org https://a.b.c.d.e.f.g.h.i.j.k.l.bad_host.org https://ok_host
   (paragraph
     (text)
     (extended_autolink
-      (uri))))
+      (uri
+        (uri_text)))))
 
 ==================
 A failed domain does not hide a later URL after an underscore
@@ -584,10 +672,12 @@ https://a.._www.example.com http://x_http://a.b
   (paragraph
     (text)
     (extended_autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)
     (extended_autolink
-      (uri))))
+      (uri
+        (uri_text)))))
 
 ==================
 Whitespace inside unresolved brackets permits extended links
@@ -599,7 +689,8 @@ Whitespace inside unresolved brackets permits extended links
   (paragraph
     (text)
     (extended_autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)
     (link
       (text)
@@ -629,7 +720,8 @@ Only the enclosing link suppresses a URL and an image bounds it at its closing b
     (image
       (text)
       (extended_autolink
-        (uri))
+        (uri
+          (uri_text)))
       destination: (link_destination
         (destination_text)))
     (soft_line_break)
@@ -653,7 +745,8 @@ The backtick left after a URL cannot open a code span across the end of an image
     (image
       (text)
       (extended_autolink
-        (uri))
+        (uri
+          (uri_text)))
       (text)
       destination: (link_destination
         (destination_text)))
@@ -666,7 +759,8 @@ The backtick left after a URL cannot open a code span across the end of an image
     (image
       (text)
       (extended_autolink
-        (uri))
+        (uri
+          (uri_text)))
       (text)
       (link
         (text)
@@ -693,7 +787,8 @@ A URL after a literal opening bracket leaves the final underscore to close empha
 0:2  - 0:12       emphasis
 0:2  - 0:3          emphasis_delimiter `_`
 0:3  - 0:11         extended_autolink
-0:3  - 0:11           uri `www.a.b\\`
+0:3  - 0:11           uri
+0:3  - 0:11             uri_text `www.a.b\\`
 0:11 - 0:12         emphasis_delimiter `_`
 
 ==================
@@ -707,15 +802,78 @@ a@b.c@d.e a@b.c._
 0:0  - 1:17   document
 0:0  - 1:17     paragraph
 0:0  - 0:6        extended_autolink
-0:0  - 0:6          email_address `a\\@b.c`
+0:0  - 0:6          email_address
+0:0  - 0:1            email_address_text `a`
+0:1  - 0:3            backslash_escape `\\@`
+0:3  - 0:6            email_address_text `b.c`
 0:6  - 0:7        text ` `
 0:7  - 0:16       extended_autolink
-0:7  - 0:16         email_address `d&#64;e.f`
+0:7  - 0:16         email_address
+0:7  - 0:8            email_address_text `d`
+0:8  - 0:13           character_reference
+0:8  - 0:10             "&#"
+0:10 - 0:12             digits: reference_digits `64`
+0:12 - 0:13             ";"
+0:13 - 0:16           email_address_text `e.f`
 0:16 - 1:0        soft_line_break
 0:16 - 0:17         `\n`
 1:0  - 1:5        extended_autolink
-1:0  - 1:5          email_address `a@b.c`
+1:0  - 1:5          email_address
+1:0  - 1:5            email_address_text `a@b.c`
 1:5  - 1:17       text `@d.e a@b.c._`
+
+==================
+Character references stand apart in URLs and escapes only in addresses
+:cst
+==================
+<http://a.b?\&amp;c> http://a.b?\&amp;c&amp;
+&#109;ailto\:a\@b.c <a&b@c.d>
+---
+
+0:0  - 1:29   document
+0:0  - 1:29     paragraph
+0:0  - 0:20       autolink
+0:0  - 0:1          "<"
+0:1  - 0:19         uri
+0:1  - 0:13           uri_text `http://a.b?\\`
+0:13 - 0:18           character_reference
+0:13 - 0:14             "&"
+0:14 - 0:17             name: reference_name `amp`
+0:17 - 0:18             ";"
+0:18 - 0:19           uri_text `c`
+0:19 - 0:20         ">"
+0:20 - 0:21       text ` `
+0:21 - 0:39       extended_autolink
+0:21 - 0:39         uri
+0:21 - 0:33           uri_text `http://a.b?\\`
+0:33 - 0:38           character_reference
+0:33 - 0:34             "&"
+0:34 - 0:37             name: reference_name `amp`
+0:37 - 0:38             ";"
+0:38 - 0:39           uri_text `c`
+0:39 - 0:44       character_reference
+0:39 - 0:40         "&"
+0:40 - 0:43         name: reference_name `amp`
+0:43 - 0:44         ";"
+0:44 - 1:0        soft_line_break
+0:44 - 0:45         `\n`
+1:0  - 1:19       extended_autolink
+1:0  - 1:19         uri
+1:0  - 1:6            character_reference
+1:0  - 1:2              "&#"
+1:2  - 1:5              digits: reference_digits `109`
+1:5  - 1:6              ";"
+1:6  - 1:11           uri_text `ailto`
+1:11 - 1:13           backslash_escape `\\:`
+1:13 - 1:14           uri_text `a`
+1:14 - 1:16           backslash_escape `\\@`
+1:16 - 1:19           uri_text `b.c`
+1:19 - 1:20       text ` `
+1:20 - 1:29       autolink
+1:20 - 1:21         "<"
+1:21 - 1:28         email_address
+1:21 - 1:28           email_address_text `a&b@c.d`
+1:28 - 1:29         ">"
 
 ==================
 An address starts after named references to a tab, a line feed, a parenthesis or an asterisk
@@ -732,35 +890,40 @@ x&lpar;a@b.c x&ast;d@e.f x&midast;g@h.i x&Tab;j@k.l x&NewLine;m@n.o
 0:2  - 0:6          name: reference_name `lpar`
 0:6  - 0:7          ";"
 0:7  - 0:12       extended_autolink
-0:7  - 0:12         email_address `a@b.c`
+0:7  - 0:12         email_address
+0:7  - 0:12           email_address_text `a@b.c`
 0:12 - 0:14       text ` x`
 0:14 - 0:19       character_reference
 0:14 - 0:15         "&"
 0:15 - 0:18         name: reference_name `ast`
 0:18 - 0:19         ";"
 0:19 - 0:24       extended_autolink
-0:19 - 0:24         email_address `d@e.f`
+0:19 - 0:24         email_address
+0:19 - 0:24           email_address_text `d@e.f`
 0:24 - 0:26       text ` x`
 0:26 - 0:34       character_reference
 0:26 - 0:27         "&"
 0:27 - 0:33         name: reference_name `midast`
 0:33 - 0:34         ";"
 0:34 - 0:39       extended_autolink
-0:34 - 0:39         email_address `g@h.i`
+0:34 - 0:39         email_address
+0:34 - 0:39           email_address_text `g@h.i`
 0:39 - 0:41       text ` x`
 0:41 - 0:46       character_reference
 0:41 - 0:42         "&"
 0:42 - 0:45         name: reference_name `Tab`
 0:45 - 0:46         ";"
 0:46 - 0:51       extended_autolink
-0:46 - 0:51         email_address `j@k.l`
+0:46 - 0:51         email_address
+0:46 - 0:51           email_address_text `j@k.l`
 0:51 - 0:53       text ` x`
 0:53 - 0:62       character_reference
 0:53 - 0:54         "&"
 0:54 - 0:61         name: reference_name `NewLine`
 0:61 - 0:62         ";"
 0:62 - 0:67       extended_autolink
-0:62 - 0:67         email_address `m@n.o`
+0:62 - 0:67         email_address
+0:62 - 0:67           email_address_text `m@n.o`
 
 ==================
 Email domains allow a final digit and stop before consecutive periods
@@ -772,13 +935,16 @@ a@b.c1 a@.b a@b..c a@b.c- a@b.c..d mailto:a@b.c..d
 0:0  - 0:50   document
 0:0  - 0:50     paragraph
 0:0  - 0:6        extended_autolink
-0:0  - 0:6          email_address `a@b.c1`
+0:0  - 0:6          email_address
+0:0  - 0:6            email_address_text `a@b.c1`
 0:6  - 0:26       text ` a@.b a@b..c a@b.c- `
 0:26 - 0:31       extended_autolink
-0:26 - 0:31         email_address `a@b.c`
+0:26 - 0:31         email_address
+0:26 - 0:31           email_address_text `a@b.c`
 0:31 - 0:35       text `..d `
 0:35 - 0:47       extended_autolink
-0:35 - 0:47         uri `mailto:a@b.c`
+0:35 - 0:47         uri
+0:35 - 0:47           uri_text `mailto:a@b.c`
 0:47 - 0:50       text `..d`
 
 ==================
@@ -792,11 +958,13 @@ _a@b.cc_ a_b@name_x.org
     (emphasis
       (emphasis_delimiter)
       (extended_autolink
-        (email_address))
+        (email_address
+          (email_address_text)))
       (emphasis_delimiter))
     (text)
     (extended_autolink
-      (email_address))))
+      (email_address
+        (email_address_text)))))
 
 ==================
 A www prefix cannot supply a missing domain segment

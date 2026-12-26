@@ -38,3 +38,10 @@ CompileFlags:
   CompilationDatabase: build/Release
   Add:
     - -std=c++17
+
+---
+If:
+  PathMatch:
+    - test/c/bindings\.test\.c
+CompileFlags:
+  CompilationDatabase: .cmake-build

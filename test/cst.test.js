@@ -59,6 +59,25 @@ test("Block and inline DOCTYPE leaves exclude whitespace between the name and id
   }
 });
 
+test("A vertical tab is part of the DOCTYPE name or the text after its parts", () => {
+  const parser = createParser();
+  for (const { source, name, rest } of [
+    { source: "<!DOCTYPE\va\vb c>", name: "\va\vb", rest: "c" },
+    { source: '<!DOCTYPE a \vPUBLIC "b">', name: "a", rest: '\vPUBLIC "b"' },
+    { source: '<!DOCTYPE a PUBLIC\v"b">', name: "a", rest: '\v"b"' },
+    { source: '<!DOCTYPE a SYSTEM "b" \vc>', name: "a", rest: "\vc" },
+  ]) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    const leaves = root.descendantsOfType(["doctype_name", "declaration_text"]);
+    assert.deepEqual(
+      leaves.map((node) => node.text),
+      [name, rest],
+      source,
+    );
+  }
+});
+
 test("Links, images and definitions have at most one destination", () => {
   for (const type of ["link", "image", "link_reference_definition"]) {
     const node = language.nodeTypeInfo.find((entry) => entry.type === type);
@@ -78,7 +97,7 @@ for (const [name, newline] of [
     for (const [open, close, type, content = ` ${body}`] of [
       ['<div k="', '">', "attribute_text"],
       ["<!--", "-->", "comment_text"],
-      ["<?t", "?>", "processing_text"],
+      [`<?t ${newline}\t`, "?>", "processing_text", body],
       [`<!D ${newline}\t`, ">", "declaration_text", body],
       ['<!DOCTYPE html SYSTEM "', '">', "doctype_identifier_text"],
       ["<![CDATA[", "]]>", "cdata_text"],
@@ -463,6 +482,22 @@ for (const { name, source, type, block } of [
     );
   });
 }
+
+test("A name without preceding whitespace ends the start tag of an HTML block", () => {
+  const parser = createParser();
+  for (const { source, tag, rest } of [
+    { source: '<div a="b"c>', tag: '<div a="b"', rest: "c>" },
+    { source: "<p>\n<svg:rect x>", tag: "<svg", rest: ":rect x>" },
+  ]) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false);
+    assert.equal(root.descendantsOfType("start_tag").at(-1)?.text, tag);
+    assert.deepEqual(
+      root.descendantsOfType("html_text").map((node) => node.text),
+      [rest],
+    );
+  }
+});
 
 test("An opening quote makes trailing spaces and tabs part of the attribute value", () => {
   const root = createParser().parse('<div b= \t>\n<div b="x \t').rootNode;

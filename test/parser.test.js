@@ -12,6 +12,8 @@ const longTildeCount = 101;
 const longFence = "~".repeat(256);
 const maxLabelLength = 999;
 const longestWord = "a".repeat(maxLabelLength - 2);
+const noteReferences = Math.floor((maxLabelLength - 1) / "&lt;".length);
+const longestNote = "&lt;".repeat(noteReferences);
 const referenceCount = 8500;
 const spanningCount = 600;
 
@@ -84,6 +86,12 @@ for (const { name, source, type, count } of [
     source: `[a](${"&amp;".repeat(spanningCount)} "${"&#x41;".repeat(spanningCount)}")`,
     type: "character_reference",
     count: 2 * spanningCount,
+  },
+  {
+    name: "A footnote label longer than one scan can queue resumes in its definition",
+    source: `[^${longestNote}]\n\n[^${longestNote}]: &lt;`,
+    type: "character_reference",
+    count: 2 * noteReferences + 1,
   },
   {
     name: "A label of 999 non-ASCII code points matches before case folding",
@@ -276,6 +284,9 @@ test("A checkbox can follow leading whitespace only within the first paragraph",
     { source: "- \v[ ] a", type: "task_list_item", paragraphs: ["a"] },
     { source: "- \v\n  [ ] a", type: "task_list_item", paragraphs: ["a"] },
     { source: "- \f\n  [x] a", type: "task_list_item", paragraphs: ["a"] },
+    { source: "- [ ] ", type: "task_list_item", paragraphs: [] },
+    { source: "- [ ] \v", type: "task_list_item", paragraphs: ["\v"] },
+    { source: "- [x]\n  \f ", type: "task_list_item", paragraphs: ["\f"] },
     {
       source: "- \v\r\n  \f\r\n  [x] a\r\n  ===",
       type: "task_list_item",
@@ -548,6 +559,52 @@ test("A URL in unresolved brackets keeps its text after the brackets across queu
       [uri],
       `${count} references`,
     );
+  }
+});
+
+test("Emphasis closes right after an address wherever the queue is cut", () => {
+  const parser = createParser();
+  for (let count = minEscapes; count <= maxEscapes; count++) {
+    for (const [type, address] of [
+      ["uri", `http://a.b/${"&amp;".repeat(count)}c`],
+      ["uri", `mailto:${"\\-".repeat(count)}a@b.c`],
+      ["email_address", `${"\\-".repeat(count)}a@b.c`],
+    ]) {
+      const root = parser.parse(`**${address}** d`).rootNode;
+      assert.equal(root.hasError, false, `${count} parts of a ${type}`);
+      const [strong] = root.descendantsOfType("strong_emphasis");
+      assert.deepEqual(
+        strong.descendantsOfType(type).map((node) => node.text),
+        [address],
+        `${count} parts`,
+      );
+    }
+  }
+});
+
+test("Every text of a cell keeps its escaped pipes apart across queue cuts", () => {
+  const parser = createParser();
+  for (let count = minEscapes; count <= maxEscapes; count++) {
+    const pipes = "\\|".repeat(count);
+    for (const { type, source, others } of [
+      { type: "code_span", source: `\`${pipes}\``, others: 2 },
+      { type: "inline_math", source: `$${pipes}$`, others: 2 },
+      { type: "inline_math", source: `$\`${pipes}\`$`, others: 2 },
+      { type: "uri", source: `<ab:${pipes}>`, others: 1 },
+      { type: "attribute_value", source: `<a b=${pipes}>`, others: 0 },
+      { type: "doctype", source: `<!DOCTYPE ${pipes}>`, others: 4 },
+      { type: "footnote_reference", source: `[^${pipes}]`, others: 3 },
+    ]) {
+      const note = `[^${"|".repeat(count)}]: n`;
+      const root = parser.parse(`x ${source}|b\n-|-\n\n${note}`).rootNode;
+      assert.equal(root.hasError, false, `${count} pipes in a ${type}`);
+      const [node] = root.descendantsOfType(type);
+      assert.equal(
+        node.childCount,
+        count + others,
+        `${count} pipes in a ${type}`,
+      );
+    }
   }
 });
 

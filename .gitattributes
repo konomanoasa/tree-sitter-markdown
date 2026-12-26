@@ -7,5 +7,6 @@
 **/src/tree_sitter/*.h linguist-generated=true
 src/characters.h linguist-generated=true
 src/entities.h linguist-generated=true
+unicode/*.json linguist-generated=true
 
 test/corpus/**/*.txt -text whitespace=-blank-at-eol,-space-before-tab

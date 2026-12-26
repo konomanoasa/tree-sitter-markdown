@@ -98,7 +98,7 @@ References for closing punctuation stay inside link destinations and titles
         digits: (reference_digits)))))
 
 ==================
-A definition separates references in the target and keeps the label spelling
+A definition separates references in its label, destination and title
 ==================
 > [a&amp;b]: &#X41;\&amp; "&unknown;
 > &amp;"
@@ -110,6 +110,9 @@ A definition separates references in the target and keeps the label spelling
   (block_quote
     (block_quote_marker)
     (link_reference_definition
+      label: (link_label)
+      label: (character_reference
+        name: (reference_name))
       label: (link_label)
       destination: (link_destination
         (character_reference
@@ -123,7 +126,44 @@ A definition separates references in the target and keeps the label spelling
   (paragraph
     (link
       (text)
+      label: (link_label)
+      label: (character_reference
+        name: (reference_name))
       label: (link_label))))
+
+==================
+Labels match by the spelling of their references and escapes
+==================
+[x][&amp;\]] [&amp;\]] [x][&\]] [x][&#38;\]]
+
+[&amp;\]]: /u
+---
+
+(document
+  (paragraph
+    (link
+      (text)
+      label: (character_reference
+        name: (reference_name))
+      label: (backslash_escape))
+    (text)
+    (link
+      (character_reference
+        name: (reference_name))
+      (backslash_escape))
+    (text)
+    (backslash_escape)
+    (text)
+    (character_reference
+      digits: (reference_digits))
+    (backslash_escape)
+    (text))
+  (link_reference_definition
+    label: (character_reference
+      name: (reference_name))
+    label: (backslash_escape)
+    destination: (link_destination
+      (destination_text))))
 
 ==================
 Unbalanced destinations and escaped closing quotes invalidate targets
@@ -230,7 +270,8 @@ An inner link still prevents an outer link after more brackets
     (soft_line_break)
     (text)
     (autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)))
 
 ==================
@@ -569,13 +610,16 @@ https://example.org/a(b)). www.example.org! a+b@example.org
 (document
   (paragraph
     (extended_autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)
     (extended_autolink
-      (uri))
+      (uri
+        (uri_text)))
     (text)
     (extended_autolink
-      (email_address))))
+      (email_address
+        (email_address_text)))))
 
 ==================
 Line endings are whitespace in labels and remain inside titles
@@ -617,13 +661,16 @@ Extended autolinks retain escapes, schemes and XMPP resource boundaries
 0:2  - 0:4        backslash_escape `\\+`
 0:4  - 0:15       text `@site.org> `
 0:15 - 0:32       extended_autolink
-0:15 - 0:32         uri `mailto:x@site.org`
+0:15 - 0:32         uri
+0:15 - 0:32           uri_text `mailto:x@site.org`
 0:32 - 0:34       text `. `
 0:34 - 0:54       extended_autolink
-0:34 - 0:54         uri `xmpp:y@site.org/chat`
+0:34 - 0:54         uri
+0:34 - 0:54           uri_text `xmpp:y@site.org/chat`
 0:54 - 0:55       text ` `
 0:55 - 0:82       extended_autolink
-0:55 - 0:82         uri `xmpp:z@a.org/msg@remote.net`
+0:55 - 0:82         uri
+0:55 - 0:82           uri_text `xmpp:z@a.org/msg@remote.net`
 
 ==================
 A second slash ends the XMPP resource
@@ -635,7 +682,8 @@ xmpp:a@b.c/d/e
 0:0  - 0:14   document
 0:0  - 0:14     paragraph
 0:0  - 0:12       extended_autolink
-0:0  - 0:12         uri `xmpp:a@b.c/d`
+0:0  - 0:12         uri
+0:0  - 0:12           uri_text `xmpp:a@b.c/d`
 0:12 - 0:14       text `/e`
 
 ==================
@@ -649,10 +697,12 @@ xmpp:a@b.c/ xmpp:a@b.c/. xmpp:a@b.c/d. xmpp:a@b.c/d.e...
 0:0  - 0:56     paragraph
 0:0  - 0:25       text `xmpp:a@b.c/ xmpp:a@b.c/. `
 0:25 - 0:37       extended_autolink
-0:25 - 0:37         uri `xmpp:a@b.c/d`
+0:25 - 0:37         uri
+0:25 - 0:37           uri_text `xmpp:a@b.c/d`
 0:37 - 0:39       text `. `
 0:39 - 0:53       extended_autolink
-0:39 - 0:53         uri `xmpp:a@b.c/d.e`
+0:39 - 0:53         uri
+0:39 - 0:53           uri_text `xmpp:a@b.c/d.e`
 0:53 - 0:56       text `...`
 
 ==================
@@ -665,7 +715,8 @@ name@domain.org_ mailto:name@domain.org
   (paragraph
     (text)
     (extended_autolink
-      (uri))))
+      (uri
+        (uri_text)))))
 
 ==================
 A heading interrupts a possible definition

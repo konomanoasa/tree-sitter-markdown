@@ -105,8 +105,11 @@ static bool line_stop(int32_t c) {
 static bool space(int32_t c) {
   return horizontal(c) || line_stop(c);
 }
+static bool ascii_space(int32_t c) {
+  return space(c) || c == '\f';
+}
 static bool any_space(int32_t c) {
-  return space(c) || c == '\v' || c == '\f';
+  return ascii_space(c) || c == '\v';
 }
 static bool ascii_control(int32_t c) {
   return (c >= 0 && c < 32) || c == 127;
@@ -145,7 +148,7 @@ static bool in_ranges(int32_t c, const int32_t ranges[][2], size_t count) {
 }
 
 static bool unicode_space(int32_t c) {
-  if (c < 128) return space(c) || c == '\f';
+  if (c < 128) return ascii_space(c);
   return in_ranges(c, space_separator_ranges, COUNT(space_separator_ranges));
 }
 
@@ -161,6 +164,11 @@ static bool unicode_punctuation(int32_t c) {
 static Position
 margin_at(Input *s, uint32_t pos, const Context *ctx, Tokens *items);
 
+// The lookahead is 0 at the end of the input, but also for a NUL.
+static bool ended(const TSLexer *lexer) {
+  return !lexer->lookahead && lexer->eof(lexer);
+}
+
 static int32_t take_scalar(TSLexer *lexer, bool skip) {
   int32_t first = lexer->lookahead;
   lexer->advance(lexer, skip);
@@ -173,7 +181,7 @@ static int32_t take_scalar(TSLexer *lexer, bool skip) {
 
 static bool read_to(Input *s, uint32_t pos) {
   while (pos >= s->size) {
-    if (s->failed || s->lexer->eof(s->lexer)) return false;
+    if (s->failed || ended(s->lexer)) return false;
     if (s->size == s->capacity) {
       int32_t *next = grow(s->data, &s->capacity, sizeof(*s->data));
       if (!next) {
@@ -307,6 +315,11 @@ static Position indent(Input *s, Position p, uint32_t width) {
   return p;
 }
 
+// A tab that is partly consumed belongs to what follows.
+static uint32_t rest_start(Position p) {
+  return p.pos - (p.remaining > 0);
+}
+
 static Position after_marker(Input *s, Position p, uint32_t length) {
   p.pos += length;
   p.column += length;
@@ -385,27 +398,23 @@ label_end(Input *s, uint32_t open, uint32_t end, bool cell, Lines *lines) {
   return 0;
 }
 
-static uint32_t note_end(Input *s, uint32_t pos, uint32_t end) {
+static uint32_t note_end(Input *s, uint32_t pos, uint32_t end, bool cell) {
   if (at(s, pos) != '[' || pos + 1 >= end || at(s, pos + 1) != '^') return 0;
-  for (uint32_t i = pos + 2; i < end && i - pos <= MAX_LABEL_LENGTH + 1; i++) {
+  unsigned length = 1;
+  for (uint32_t i = pos + 2; i < end; i++) {
     int32_t c = at(s, i);
-    if (c == ']') return i > pos + 2 ? i : 0;
-    if (wide_space(c) || c == '[' || c == '\\') break;
+    if (c == ']') return length > 1 ? i : 0;
+    if (cell && escaped_pipe(s, i)) i++;
+    else if (wide_space(c) || c == '[' || c == '\\') break;
+    if (++length > MAX_LABEL_LENGTH) break;
   }
   return 0;
 }
 
 static uint32_t note_definition(Input *s, uint32_t pos, uint32_t end) {
-  uint32_t close = note_end(s, pos, end);
+  uint32_t close = note_end(s, pos, end, false);
   if (!close || at(s, close + 1) != ':') return 0;
   return padding(s, close + 2) < end ? close : 0;
-}
-
-static void note_label(Tokens *items, uint32_t start, uint32_t close) {
-  push(items, NOTE_OPEN, start, start + 1);
-  push(items, CARET, start + 1, start + 2);
-  push(items, FOOTNOTE_LABEL, start + 2, close);
-  push(items, CLOSE_LABEL, close, close + 1);
 }
 
 static uint32_t destination_end(Input *s, uint32_t start, uint32_t end) {
@@ -476,27 +485,44 @@ static uint32_t definition_end(Input *s, uint32_t pos, Lines *lines) {
   return line_stop(at(s, eol)) ? finish : 0;
 }
 
-static Kind value_kind(Kind open) {
-  if (open == OPEN_LABEL) return LINK_LABEL;
-  if (open == LT || open == DESTINATION_TEXT) return DESTINATION_TEXT;
-  return LINK_TITLE;
-}
+// What a value that is still open holds, and the token that ends it.
+static const struct {
+  Kind leaf, closer;
+} values[] = {
+  [OPEN_LABEL] = {LINK_LABEL, CLOSE_LABEL},
+  [NOTE_OPEN] = {FOOTNOTE_LABEL, CLOSE_LABEL},
+  [MATH_OPEN] = {MATH_TEXT, MATH_CLOSE},
+  [LT] = {DESTINATION_TEXT, GT},
+  [DOUBLE_QUOTE] = {LINK_TITLE, DOUBLE_QUOTE},
+  [SINGLE_QUOTE] = {LINK_TITLE, SINGLE_QUOTE},
+  [TITLE_OPEN] = {LINK_TITLE, TITLE_CLOSE},
+  [DESTINATION_TEXT] = {DESTINATION_TEXT, BLANK},
+  [URI_TEXT] = {URI_TEXT, END},
+  [ADDRESS_TEXT] = {ADDRESS_TEXT, END}
+};
 
-static uint32_t close_value(Tokens *items, Kind open, uint32_t close) {
-  if (open == DESTINATION_TEXT) return close;
-  Kind closer = open;
-  if (open == OPEN_LABEL) closer = CLOSE_LABEL;
-  else if (open == LT) closer = GT;
-  else if (open == TITLE_OPEN) closer = TITLE_CLOSE;
-  push(items, closer, close, close + 1);
-  return close + 1;
+static uint32_t
+close_value(Input *s, Tokens *items, Kind open, uint32_t close) {
+  Kind closer = values[open].closer;
+  if (closer == BLANK) return close;
+  uint32_t end = close + (closer != END);
+  if (closer == MATH_CLOSE && at(s, end) == '$') end++;
+  push(items, closer, close, end);
+  return end;
 }
 
 static uint32_t
-emit_value(Tokens *items, Kind open, uint32_t pos, uint32_t close) {
+emit_value(Input *s, Tokens *items, Kind open, uint32_t pos, uint32_t close) {
   push_open(items, open, pos, pos + 1, close);
-  if (pos + 1 < close) push(items, value_kind(open), pos + 1, close);
-  return close_value(items, open, close);
+  if (pos + 1 < close) push(items, values[open].leaf, pos + 1, close);
+  return close_value(s, items, open, close);
+}
+
+static void note_label(Input *s, Tokens *items, uint32_t pos, uint32_t close) {
+  push_open(items, NOTE_OPEN, pos, pos + 1, close);
+  push(items, CARET, pos + 1, pos + 2);
+  push(items, FOOTNOTE_LABEL, pos + 2, close);
+  close_value(s, items, NOTE_OPEN, close);
 }
 
 static void emit_title(Input *s, Tokens *items, uint32_t pos, uint32_t stop) {
@@ -506,7 +532,7 @@ static void emit_title(Input *s, Tokens *items, uint32_t pos, uint32_t stop) {
   Kind open = c == '"' ? DOUBLE_QUOTE : c == '\'' ? SINGLE_QUOTE : TITLE_OPEN;
   uint32_t end = title_end(s, title, stop, NULL);
   if (!end) return;
-  emit_value(items, open, title, end - 1);
+  emit_value(s, items, open, title, end - 1);
   quote_markers(s, items, end, stop, false);
 }
 
@@ -514,7 +540,7 @@ static void emit_target(Input *s, Tokens *items, uint32_t pos, uint32_t stop) {
   uint32_t begin = any_whitespace(s, pos, stop);
   uint32_t end = destination_end(s, begin, stop);
   quote_markers(s, items, pos, begin, false);
-  if (at(s, begin) == '<') emit_value(items, LT, begin, end - 1);
+  if (at(s, begin) == '<') emit_value(s, items, LT, begin, end - 1);
   else if (begin < end) push_open(items, DESTINATION_TEXT, begin, end, end);
   emit_title(s, items, end, stop);
 }
@@ -710,6 +736,28 @@ static uint32_t html_name(Input *s, uint32_t pos, bool attribute) {
   return pos;
 }
 
+static bool xml_name_char(int32_t c, bool first) {
+  static const int32_t starts[][2] = {
+    {0xc0, 0xd6},
+    {0xd8, 0xf6},
+    {0xf8, 0x2ff},
+    {0x370, 0x37d},
+    {0x37f, 0x1fff},
+    {0x200c, 0x200d},
+    {0x2070, 0x218f},
+    {0x2c00, 0x2fef},
+    {0x3001, 0xd7ff},
+    {0xf900, 0xfdcf},
+    {0xfdf0, 0xfffd},
+    {0x10000, 0xeffff}
+  };
+  static const int32_t others[][2] =
+    {{'-', '.'}, {'0', '9'}, {0xb7, 0xb7}, {0x300, 0x36f}, {0x203f, 0x2040}};
+  return html_name_start(c, true) ||
+    in_ranges(c, starts, COUNT(starts)) ||
+    (!first && in_ranges(c, others, COUNT(others)));
+}
+
 static bool bare_value(int32_t c) {
   return !any_space(c) && !one_of(c, "\"'`=<>");
 }
@@ -759,11 +807,13 @@ enum {
   H_TAG,
   H_EQUALS,
   H_VALUE,
+  H_INSTRUCTION_BODY,
   H_DECLARATION_BODY,
   H_DOCTYPE_NAME,
   H_DOCTYPE_EXTERNAL,
   H_PUBLIC_IDENTIFIER,
   H_SYSTEM_IDENTIFIER,
+  H_DOCTYPE_END,
   H_QUOTED,
   H_BARE,
   H_TARGET,
@@ -1217,12 +1267,19 @@ static unsigned flanking(int32_t c, int32_t before, int32_t after) {
 }
 
 static const Token *opened(const Tokens *open, uint32_t pos) {
-  for (uint32_t i = open->size; i-- && open->data[i].close <= pos;)
-    if (open->data[i].close == pos) return &open->data[i];
+  for (uint32_t i = open->size; i-- && open->data[i].close <= pos;) {
+    const Token *t = &open->data[i];
+    if (
+      t->close == pos &&
+      (t->kind == EM_OPEN || t->kind == STRONG_OPEN || t->kind == STRIKE_OPEN)
+    )
+      return t;
+  }
   return NULL;
 }
 
-static bool pairs(Token open, Token close) {
+static bool pairs(int32_t c, Token open, Token close) {
+  if (c == '~') return open.count == close.count;
   return (!(open.flags & RIGHT) && !(close.flags & LEFT)) ||
     open.count % 3 == 0 ||
     (open.count + close.count) % 3;
@@ -1247,10 +1304,10 @@ static uint32_t matching_opener(
   uint32_t bottom,
   Token closer
 ) {
+  int32_t c = at(s, closer.start);
   for (; top > bottom; top = data[top - 1].previous) {
     Token opener = data[top - 1];
-    if (at(s, opener.start) == at(s, closer.start) && pairs(opener, closer))
-      return top;
+    if (at(s, opener.start) == c && pairs(c, opener, closer)) return top;
   }
   return 0;
 }
@@ -1274,7 +1331,6 @@ pair_delimiters(Input *s, Tokens *items, Pairing *pairing, const Tokens *open) {
       unsigned width = c == '~' ? marks.count : 1;
       if (known) {
         pairing->top = 0;
-        if (known->kind == TEXT) break;
         if (known->kind == STRONG_OPEN) width = 2;
       } else {
         uint32_t top = matching_opener(s, data, pairing->top, *bottom, marks);
@@ -1284,10 +1340,6 @@ pair_delimiters(Input *s, Tokens *items, Pairing *pairing, const Tokens *open) {
         }
         Token *opener = &data[top - 1];
         pairing->top = opener->previous;
-        if (c == '~' && opener->count != marks.count) {
-          opener->close = marks.start;
-          break;
-        }
         if (opener->rest >= 2 && end - left >= 2) width = 2;
         opener->rest -= width;
         if (opener->rest) pairing->top = top;
@@ -1478,7 +1530,7 @@ static uint32_t address_end(
     while (i > resource && text[i - 1].c == '.') i--;
     if (i == resource) return 0;
   }
-  *kind = xmpp || mailto ? BARE_URI : BARE_EMAIL;
+  *kind = xmpp || mailto ? URI : EMAIL_ADDRESS;
   return i;
 }
 
@@ -1533,6 +1585,80 @@ static void copy(Tokens *tokens, Token token) {
   if (t) *t = token;
 }
 
+enum { PIPES = 1, ESCAPES = 2, REFERENCES = 4 };
+
+static unsigned leaf_parts(Kind kind, const Text *text) {
+  unsigned parts = text->kind == CELL ? PIPES : 0;
+  switch (kind) {
+    case MATH_TEXT:
+    case DOCTYPE_NAME:
+      return parts;
+    case URI_TEXT:
+    case FOOTNOTE_LABEL:
+      return parts | REFERENCES;
+    case ADDRESS_TEXT:
+    case DESTINATION_TEXT:
+    case LINK_LABEL:
+    case LINK_TITLE:
+    case INFO_STRING_TEXT:
+      return parts | ESCAPES | REFERENCES;
+    default:
+      return 0;
+  }
+}
+
+static uint32_t part_end(Input *s, uint32_t pos, unsigned parts) {
+  int32_t c = at(s, pos);
+  if (c == '&') return parts & REFERENCES ? entity_end(s, pos) : 0;
+  if (c != '\\') return 0;
+  if ((parts & PIPES) && at(s, pos + 1) == '|') return pos + 2;
+  if (!(parts & ESCAPES) || !punctuation(at(s, pos + 1))) return 0;
+  return pos + 2 + ((parts & PIPES) && escaped_pipe(s, pos + 1));
+}
+
+static Token value_piece(Input *s, Token value, uint32_t pos, unsigned parts) {
+  if (pos > value.start && at(s, pos - 1) == QUOTE_MARKER) pos = spaces(s, pos);
+  value.start = pos;
+  for (uint32_t i = pos; i < value.end; i++) {
+    int32_t c = at(s, i);
+    if (c == QUOTE_MARKER) {
+      uint32_t line = i;
+      while (line > pos && !newline(at(s, line - 1))) line--;
+      if (line == pos)
+        return (Token){.kind = BLOCK_QUOTE_MARKER, .start = i, .end = i + 1};
+      value.end = line;
+      break;
+    }
+    uint32_t end = part_end(s, i, parts);
+    if (!end || end > value.end) continue;
+    if (i > pos) value.end = i;
+    else {
+      value.kind = c == '&' ? CHARACTER_REFERENCE : BACKSLASH_ESCAPE;
+      value.end = end;
+    }
+    break;
+  }
+  return value;
+}
+
+static void push_address(
+  Input *s,
+  const Text *text,
+  Tokens *items,
+  Kind kind,
+  Kind leaf,
+  uint32_t start,
+  uint32_t end
+) {
+  Token whole = {.kind = leaf, .start = start, .end = end};
+  Token first = value_piece(s, whole, start, leaf_parts(leaf, text));
+  copy(items, first);
+  Token *mark = push(items, kind, first.end, first.end);
+  if (mark) mark->flags = GLUED;
+  if (first.end < end) push_open(items, leaf, first.end, end, end);
+  close_value(s, items, leaf, end);
+}
+
 static uint32_t resolve(Input *s, Tokens *items, uint32_t i, Chars *text) {
   text->size = 0;
   for (; i < items->size; i++) {
@@ -1567,7 +1693,7 @@ static void split_addresses(
 ) {
   const Char *text = chars->data;
   uint32_t scanned = 0;
-  for (uint32_t i = 0; i < chars->size;) {
+  for (uint32_t i = 0; i < chars->size && !output->failed;) {
     Token t = tokens[text[i].token];
     t.start = text[i].start;
     int32_t before = i ? text[i - 1].c : preceding(s, context, t.start);
@@ -1576,14 +1702,16 @@ static void split_addresses(
       ? address_end(text, i, chars->size, &scanned, &kind)
       : 0;
     if (stop) {
-      t = (Token){.kind = kind, .start = t.start};
-      if (i && text[i - 1].end - text[i - 1].start > 1) t.flags |= GLUED;
+      bool glued = i && text[i - 1].end - text[i - 1].start > 1;
+      uint32_t first = output->size, end = text[stop - 1].end;
+      push_address(s, context, output, kind, ADDRESS_TEXT, t.start, end);
+      if (glued && !output->failed) output->data[first].flags = GLUED;
       i = stop;
-    } else i++;
-    t.end = text[i - 1].end;
+      continue;
+    }
+    t.end = text[i++].end;
     Token *last = output->size ? &output->data[output->size - 1] : NULL;
-    if (last && last->kind == TEXT && t.kind == TEXT && !t.close)
-      last->end = t.end;
+    if (last && last->kind == TEXT && t.kind == TEXT) last->end = t.end;
     else copy(output, t);
   }
 }
@@ -1623,7 +1751,7 @@ static uint32_t ordinal(Input *s, Text *text, uint32_t pos) {
 }
 
 static uint32_t note_reference(Input *s, Text *text, uint32_t pos) {
-  uint32_t close = note_end(s, pos, text->limit);
+  uint32_t close = note_end(s, pos, text->limit, text->kind == CELL);
   if (!close || target_end(s, close + 1, text->limit)) return 0;
   return referenced(text, ordinal(s, text, pos) + 1) ? close : 0;
 }
@@ -1660,7 +1788,7 @@ close_bracket(Input *s, Tokens *items, uint32_t i, uint32_t finish) {
     push_open(items, TARGET_OPEN, pos, pos + 1, finish - 1);
     emit_target(s, items, pos + 1, finish - 1);
     push(items, TARGET_CLOSE, finish - 1, finish);
-  } else emit_value(items, OPEN_LABEL, pos, finish - 1);
+  } else emit_value(s, items, OPEN_LABEL, pos, finish - 1);
 }
 
 static uint32_t hard_break_start(Input *s, uint32_t start, uint32_t end) {
@@ -1692,65 +1820,81 @@ static uint32_t break_line(
 
 static bool overflows(const Tokens *items) {
   size_t size = 0;
+  Kind last = BLANK;
   for (uint32_t i = 0; i < items->size; i++) {
     Kind kind = items->data[i].kind;
-    if (kind != BLANK && kind != TEXT)
-      size += kind == CHARACTER_REFERENCE ? 6 : 2;
+    if (kind == BLANK || (kind == TEXT && last == TEXT)) continue;
+    size += kind == CHARACTER_REFERENCE ? 6 : 2;
+    last = kind;
   }
   return size >= QUEUE_SIZE;
 }
 
-static uint32_t inline_math_end(Input *s, uint32_t start, Text *text) {
-  const uint32_t limit = text->limit;
-  bool ticks = at(s, start) == '`';
-  uint32_t body = start + ticks;
-  if (body >= limit || (!ticks && wide_space(at(s, body)))) return 0;
-  if (ticks && body < text->checked_tick_math) return 0;
+static uint32_t dollar_math_end(Input *s, uint32_t body, uint32_t limit) {
+  if (
+    body >= limit ||
+    wide_space(at(s, body)) ||
+    exact(s, body, "\\`") ||
+    literal(s, body, "</span>")
+  )
+    return 0;
   uint32_t i = body;
-  for (; i < limit; i++) {
-    int32_t c = at(s, i);
-    if (line_stop(c)) break;
-    if (escape_at(s, i)) {
-      i++;
-      continue;
-    }
-    if (ticks) {
-      if (c != '`' || i + 1 >= limit || at(s, i + 1) != '$') continue;
+  for (; i < limit && at(s, i) != '$'; i++) {
+    if (line_stop(at(s, i)) || exact(s, i, "\\`$") || literal(s, i, "<span>$"))
+      return 0;
+    i += escape_at(s, i);
+  }
+  if (i >= limit || wide_space(at(s, i - 1))) return 0;
+  int32_t after = i + 1 < limit ? at(s, i + 1) : -1;
+  return digit(after) || after == '$' ? 0 : i + 1;
+}
+
+static uint32_t tick_math_end(Input *s, uint32_t body, Text *text) {
+  const uint32_t limit = text->limit;
+  if (body >= limit || body < text->checked_tick_math) return 0;
+  uint32_t i = body;
+  for (; i < limit && !line_stop(at(s, i)); i++) {
+    if (escape_at(s, i)) i++;
+    else if (at(s, i) == '`' && i + 1 < limit && at(s, i + 1) == '$')
       return spaces(s, body) < i ? i + 2 : 0;
-    }
-    if (c != '$') continue;
-    if (
-      wide_space(at(s, i - 1)) ||
-      (i + 1 < limit && (digit(at(s, i + 1)) || at(s, i + 1) == '$'))
-    )
-      break;
-    return i + 1;
   }
-  if (ticks) {
-    text->tick_math_from = body;
-    text->checked_tick_math = i;
-  }
+  text->tick_math_from = body;
+  text->checked_tick_math = i;
   return 0;
 }
 
-static void
-push_math(Tokens *items, uint32_t start, uint32_t end, uint32_t width) {
-  push(items, MATH_OPEN, start, start + width);
+static void push_math(
+  Input *s,
+  Tokens *items,
+  uint32_t start,
+  uint32_t end,
+  uint32_t width
+) {
+  push_open(items, MATH_OPEN, start, start + width, end - width);
   push(items, MATH_TEXT, start + width, end - width);
-  push(items, MATH_CLOSE, end - width, end);
+  close_value(s, items, MATH_OPEN, end - width);
 }
 
 static Token construct_at(Input *s, uint32_t i, Text *text) {
   const uint32_t limit = text->limit;
+  const bool cell = text->kind == CELL;
   Token t = {.kind = BLANK, .start = i, .end = i + 1};
   if (text->closing != NONE) {
     if (i == text->closing) {
       text->closing = NONE;
       t.kind = SPAN_CLOSE;
       t.end = run(s, i);
+    } else if (cell && escaped_pipe(s, i)) {
+      t.kind = BACKSLASH_ESCAPE;
+      t.end++;
     } else {
       t.kind = CODE_TEXT;
-      while (t.end < text->closing && !newline(at(s, t.end))) t.end++;
+      while (
+        t.end < text->closing &&
+        !newline(at(s, t.end)) &&
+        !(cell && escaped_pipe(s, t.end))
+      )
+        t.end++;
     }
     return t;
   }
@@ -1759,7 +1903,8 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
     case '$': {
       t.end = run(s, i);
       if (t.end != i + 1) break;
-      uint32_t end = inline_math_end(s, t.end, text);
+      uint32_t end = at(s, t.end) == '`' ? tick_math_end(s, t.end + 1, text)
+                                         : dollar_math_end(s, t.end, limit);
       if (!end) break;
       t.kind = MATH_OPEN;
       t.end = end;
@@ -1772,19 +1917,16 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
       t.kind = SPAN_OPEN;
       break;
     case '\\':
-      if (!punctuation(at(s, t.end))) break;
-      t.end += 1 + (text->kind == CELL && escaped_pipe(s, t.end));
-      t.kind = BACKSLASH_ESCAPE;
-      break;
     case '&': {
-      uint32_t end = entity_end(s, i);
+      unsigned pipes = cell ? PIPES : 0;
+      uint32_t end = part_end(s, i, pipes | ESCAPES | REFERENCES);
       if (!end) break;
       t.end = end;
-      t.kind = CHARACTER_REFERENCE;
+      t.kind = c == '&' ? CHARACTER_REFERENCE : BACKSLASH_ESCAPE;
       break;
     }
     case '<': {
-      uint32_t end = autolink(s, i, limit, text->kind == CELL, &t.kind);
+      uint32_t end = autolink(s, i, limit, cell, &t.kind);
       if (!end) {
         end = raw_html(s, i, text);
         if (!end) break;
@@ -1825,6 +1967,14 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
   return t;
 }
 
+// Neither starts nor ends a construct, so that a text can pass over it.
+static bool inert(int32_t c) {
+  return horizontal(c) ||
+    digit(c) ||
+    c > '~' ||
+    (alpha(c) && fold(c) != 'h' && c != 'w');
+}
+
 static bool bracket_open(Kind kind) {
   return kind == LINK_OPEN || kind == IMAGE_OPEN;
 }
@@ -1859,6 +2009,10 @@ static void match_brackets(
         if (open->kind == LINK_OPEN) last_link = finish;
       }
       i = finish ? finish : i + 1;
+      continue;
+    }
+    if (inert(at(s, i))) {
+      i++;
       continue;
     }
     Token t = construct_at(s, i, &probe);
@@ -1907,7 +2061,7 @@ static Token inline_token(Input *s, Text *text, Brackets *b, uint32_t i) {
   ) {
     uint32_t end = bare_url(s, i, b->close, &text->checked_host);
     if (end) {
-      t.kind = BARE_URI;
+      t.kind = URI_TEXT;
       t.end = end;
     }
   } else if (t.kind == SPAN_OPEN) {
@@ -1940,7 +2094,8 @@ static uint32_t finish_link(Input *s, Text *text, Brackets *b, Tokens *items) {
   return finish;
 }
 
-static void add(Input *s, Tokens *items, Token t, Brackets *b) {
+static void
+add(Input *s, const Text *text, Tokens *items, Token t, Brackets *b) {
   if (bracket_open(t.kind)) {
     if (t.kind == IMAGE_OPEN) push(items, BANG, t.start, t.start + 1);
     else b->link = t.close;
@@ -1953,17 +2108,23 @@ static void add(Input *s, Tokens *items, Token t, Brackets *b) {
   }
   uint32_t first = items->size;
   if (t.kind == MATH_OPEN) {
-    push_math(items, t.start, t.end, at(s, t.start + 1) == '`' ? 2 : 1);
+    push_math(s, items, t.start, t.end, at(s, t.start + 1) == '`' ? 2 : 1);
     return;
   }
   if (t.kind == NOTE_OPEN) {
-    note_label(items, t.start, t.end - 1);
+    note_label(s, items, t.start, t.end - 1);
+    return;
+  }
+  if (t.kind == URI_TEXT) {
+    push_address(s, text, items, URI, URI_TEXT, t.start, t.end);
     return;
   }
   if (t.kind == URI || t.kind == EMAIL_ADDRESS) {
-    push(items, LT, t.start, t.start + 1);
-    push(items, t.kind, t.start + 1, t.end - 1);
-    push(items, GT, t.end - 1, t.end);
+    Kind leaf = t.kind == URI ? URI_TEXT : ADDRESS_TEXT;
+    uint32_t close = t.end - 1;
+    push_open(items, LT, t.start, t.start + 1, close);
+    push_address(s, text, items, t.kind, leaf, t.start + 1, close);
+    close_value(s, items, LT, close);
     return;
   }
   if (t.kind == TEXT)
@@ -2006,6 +2167,10 @@ static uint32_t lex_text(Input *s, Tokens *items, uint32_t i, Text *text) {
       goal += goal / 4;
     }
     referred = 0;
+    if (text->closing == NONE && inert(c)) {
+      i++;
+      continue;
+    }
     if (newline(c)) {
       i = start = break_line(s, items, start, i, text);
       continue;
@@ -2026,7 +2191,7 @@ static uint32_t lex_text(Input *s, Tokens *items, uint32_t i, Text *text) {
     candidates += referred == '@' || at(s, i - 1) == '@';
     if (start < t.start) push(items, TEXT, start, t.start);
     start = i;
-    add(s, items, t, &brackets);
+    add(s, text, items, t, &brackets);
   }
   if (brackets.pairs.failed) items->failed = true;
   ts_free(brackets.pairs.data);
@@ -2064,8 +2229,6 @@ separable(Input *s, const Text *text, Token last, Token next, bool line) {
     case GT:
     case LINK_TITLE:
     case TARGET_CLOSE:
-    case BARE_URI:
-    case BARE_EMAIL:
       return true;
     case DESTINATION_TEXT:
       return next.kind != GT;
@@ -2212,8 +2375,8 @@ html_opener(Input *s, uint32_t pos, uint32_t end, bool literal_body) {
 }
 
 static uint32_t html_margin(Input *s, uint32_t pos, const Text *text) {
-  uint32_t body = margin_at(s, pos, text->ctx, NULL).pos;
-  return text->kind == HTML ? body : spaces(s, body);
+  Position margin = margin_at(s, pos, text->ctx, NULL);
+  return text->kind == HTML ? rest_start(margin) : spaces(s, margin.pos);
 }
 
 static Token tag_token(
@@ -2241,7 +2404,7 @@ static Token tag_token(
   }
   bool continues = c == '>' ||
     (!html->closing &&
-      (html_name_start(c, true) ||
+      ((pos > stop && html_name_start(c, true)) ||
         (c == '/' && pos + 1 < end && at(s, pos + 1) == '>')));
   return html_token(html, continues ? H_TAG : H_STOP, kind, start, stop);
 }
@@ -2255,6 +2418,8 @@ html_body(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
     form = DECLARATION;
     kind = DOCTYPE_IDENTIFIER_TEXT;
   }
+  unsigned parts = text->kind == CELL ? PIPES : 0;
+  if (!form && (html->mode != H_DATA || !html->literal)) parts |= REFERENCES;
   uint32_t i = pos;
   while (i < end) {
     int32_t c = at(s, i);
@@ -2265,6 +2430,13 @@ html_body(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
       continue;
     }
     if (html->quote && c == html->quote) break;
+    uint32_t part = part_end(s, i, parts);
+    if (part) {
+      if (i != pos) break;
+      kind = c == '&' ? CHARACTER_REFERENCE : BACKSLASH_ESCAPE;
+      i = part;
+      break;
+    }
     if (form) {
       const char *ending = html_forms[form].ending;
       if (exact(s, i, ending)) {
@@ -2288,15 +2460,6 @@ html_body(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
       html_opener(s, i, end, html->literal) != H_DATA
     )
       break;
-    if (c == '&' && (html->mode != H_DATA || !html->literal)) {
-      uint32_t ref = entity_end(s, i);
-      if (ref) {
-        if (i != pos) break;
-        kind = CHARACTER_REFERENCE;
-        i = ref;
-        break;
-      }
-    }
     i++;
   }
   if (html->mode == H_BARE && (i == end || !bare_value(at(s, i))))
@@ -2311,13 +2474,13 @@ html_piece(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
     if (body > pos)
       return html_token(html, html->mode, HTML_GAP_SPACE, pos, body);
   }
-  if (
-    html->mode >= H_TAG && html->mode <= H_SYSTEM_IDENTIFIER && !html->quote
-  ) {
+  if (html->mode >= H_TAG && html->mode <= H_DOCTYPE_END && !html->quote) {
+    bool doctype = html->mode >= H_DOCTYPE_NAME;
     uint32_t start = pos;
-    while (pos < end && any_space(at(s, pos))) pos++;
-    if (pos == end)
-      return html_token(html, html->mode, HTML_GAP_SPACE, start, end);
+    while (pos < end && (doctype ? ascii_space : any_space)(at(s, pos))) pos++;
+    bool after_name = html->mode == H_DOCTYPE_EXTERNAL && start < pos;
+    if (pos == end || (after_name && at(s, pos) == '\\'))
+      return html_token(html, html->mode, HTML_GAP_SPACE, start, pos);
     if (at(s, pos) == QUOTE_MARKER)
       return html_token(html, html->mode, BLOCK_QUOTE_MARKER, pos, pos + 1);
   }
@@ -2361,13 +2524,9 @@ html_piece(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
           (i - pos == 5 && literal(s, pos, "style")));
       return tag_token(s, html, TAG_NAME, pos, i, end);
     case H_TAG:
-      if (c == '>') {
+      if (c == '>' || c == '/') {
         html->closing = false;
-        return html_token(html, H_DATA, GT, pos, pos + 1);
-      }
-      if (c == '/') {
-        html->literal = false;
-        return html_token(html, H_DATA, GT, pos, pos + 2);
+        return html_token(html, H_DATA, GT, pos, pos + 1 + (c == '/'));
       }
       i = html_name(s, pos, true);
       return tag_token(s, html, ATTRIBUTE_NAME, pos, i, end);
@@ -2389,13 +2548,21 @@ html_piece(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
       if (i - pos == 7 && exact(s, pos, "DOCTYPE"))
         return html_token(html, H_DOCTYPE_NAME, DOCTYPE_KEYWORD, pos, i);
       return html_token(html, H_DECLARATION_BODY, DECLARATION_KEYWORD, pos, i);
+    case H_INSTRUCTION_BODY:
+      html->mode = INSTRUCTION;
+      break;
     case H_DECLARATION_BODY:
+    case H_DOCTYPE_END:
       html->mode = DECLARATION;
       break;
     case H_DOCTYPE_NAME:
-      while (i < end && !any_space(at(s, i)) && at(s, i) != '>') i++;
-      if (i != pos)
-        return html_token(html, H_DOCTYPE_EXTERNAL, DOCTYPE_NAME, pos, i);
+      while (i < end && !ascii_space(at(s, i)) && at(s, i) != '>') i++;
+      if (i != pos) {
+        Token name = {.kind = DOCTYPE_NAME, .start = pos, .end = i};
+        name = value_piece(s, name, pos, leaf_parts(DOCTYPE_NAME, text));
+        html->mode = name.end < i ? H_DOCTYPE_NAME : H_DOCTYPE_EXTERNAL;
+        return name;
+      }
       html->mode = DECLARATION;
       break;
     case H_DOCTYPE_EXTERNAL:
@@ -2415,7 +2582,7 @@ html_piece(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
       }
       if (html->quote) {
         html->mode = html->mode == H_PUBLIC_IDENTIFIER ? H_SYSTEM_IDENTIFIER
-                                                       : H_DECLARATION_BODY;
+                                                       : H_DOCTYPE_END;
         html->quote = 0;
       } else html->quote = (uint8_t)c;
       return html_token(html, html->mode, quote, pos, pos + 1);
@@ -2424,9 +2591,9 @@ html_piece(Input *s, Html *html, uint32_t pos, uint32_t end, const Text *text) {
     case H_BRACKET:
       return html_token(html, CDATA, OPEN_LABEL, pos, pos + 1);
     case H_TARGET:
-      while (i < end && !any_space(at(s, i)) && !exact(s, i, "?>")) i++;
+      while (i < end && xml_name_char(at(s, i), i == pos)) i++;
       if (i != pos)
-        return html_token(html, INSTRUCTION, PROCESSING_TARGET, pos, i);
+        return html_token(html, H_INSTRUCTION_BODY, PROCESSING_TARGET, pos, i);
       html->mode = INSTRUCTION;
       break;
     default:
@@ -2471,31 +2638,14 @@ static void put_markup(Input *s, Scanner *scanner, Token t, uint32_t skip) {
   }
 }
 
-static Token value_piece(Input *s, Token value, uint32_t pos) {
-  if (pos > value.start && at(s, pos - 1) == QUOTE_MARKER) pos = spaces(s, pos);
-  value.start = pos;
-  for (uint32_t i = pos; i < value.end; i++) {
-    int32_t c = at(s, i);
-    if (c == QUOTE_MARKER) {
-      uint32_t line = i;
-      while (line > pos && !newline(at(s, line - 1))) line--;
-      if (line == pos)
-        return (Token){.kind = BLOCK_QUOTE_MARKER, .start = i, .end = i + 1};
-      value.end = line;
-      break;
-    }
-    uint32_t end = 0;
-    if (c == '&' && value.kind != LINK_LABEL) end = entity_end(s, i);
-    else if (c == '\\' && escape_at(s, i)) end = i + 2;
-    if (!end || end > value.end) continue;
-    if (i > pos) value.end = i;
-    else {
-      value.kind = c == '&' ? CHARACTER_REFERENCE : BACKSLASH_ESCAPE;
-      value.end = end;
-    }
-    break;
-  }
-  return value;
+static void
+put_piece(Input *s, Scanner *scanner, Token t, uint32_t pos, bool last) {
+  uint32_t skip = t.start - pos, length = t.end - t.start;
+  if (t.kind == CHARACTER_REFERENCE) put_reference(s, scanner, t, skip);
+  else if (t.kind == HTML_GAP_SPACE) put_html_gap(s, scanner, pos, t.end, last);
+  else if ((t.kind == LT || t.kind == GT) && length > 1)
+    put_markup(s, scanner, t, skip);
+  else put_token(scanner, t.kind, skip, length);
 }
 
 static bool piece_separable(Input *s, Kind whole, Html html, Token t) {
@@ -2526,32 +2676,18 @@ static void enqueue(Input *s, const Tokens *items, Text *text) {
     while (i < items->size) {
       Token t = items->data[i++];
       if (t.kind == BLANK) continue;
-      while (i < items->size) {
-        Token next = items->data[i];
-        if (t.kind != TEXT || next.kind != TEXT) break;
-        t.end = next.end;
-        i++;
-      }
+      while (t.kind == TEXT && i < items->size && items->data[i].kind == TEXT)
+        t.end = items->data[i++].end;
       Token whole = t;
       uint32_t from = pos > t.start ? pos : t.start;
+      unsigned parts = leaf_parts(t.kind, text);
       if (t.kind == HTML_TEXT) t = html_piece(s, &html, from, t.end, text);
-      else if (
-        t.kind == LINK_LABEL ||
-        t.kind == LINK_TITLE ||
-        t.kind == DESTINATION_TEXT ||
-        t.kind == INFO_STRING_TEXT
-      ) {
-        t = value_piece(s, t, from);
+      else if (parts) {
+        t = value_piece(s, t, from, parts);
         if (t.start == t.end) continue;
       }
-      if (t.kind == CHARACTER_REFERENCE)
-        put_reference(s, scanner, t, t.start - pos);
-      else if (t.kind == HTML_GAP_SPACE)
-        put_html_gap(s, scanner, pos, t.end, t.end == whole.end);
-      else if ((t.kind == LT || t.kind == GT) && t.end - t.start > 1)
-        put_markup(s, scanner, t, t.start - pos);
-      else put_token(scanner, t.kind, t.start - pos, t.end - t.start);
       bool inside = t.end < whole.end;
+      put_piece(s, scanner, t, pos, !inside);
       if (html.mode == H_STOP) {
         put_token(scanner, HTML_STOP, 0, 0);
         html = (Html){0};
@@ -2837,7 +2973,7 @@ static Block paragraph(
   Kind kind = opening(items, TASK, pos);
   begin_text(text, TASK, pos, close);
   emit_task(s, items, pos, close);
-  uint32_t after = padding(s, close + 1);
+  uint32_t after = spaces(s, close + 1);
   ctx->task = after < end;
   ctx->continuing |= ctx->task;
   ctx->next.pos = after - (close + 1);
@@ -2933,6 +3069,7 @@ static Block continue_leaf(
   push(items, NEWLINE, eol, next);
   margin_at(s, next, ctx, items);
   uint32_t body = line.body.pos, end = line_end(s, body);
+  Position rest = line.body;
   Kind kind = CODE_TEXT;
   switch (ctx->leaf.mode) {
     case ALIGN: {
@@ -2951,7 +3088,7 @@ static Block continue_leaf(
         return boundary(CLOSING, end);
       }
       kind = MATH_TEXT;
-      body = line.margin.pos;
+      rest = line.margin;
       break;
     case FENCED:
       if (!line.indented && at(s, body) == ctx->leaf.fence_char) {
@@ -2962,12 +3099,12 @@ static Block continue_leaf(
           return boundary(CLOSING, end);
         }
       }
-      body = indent(s, line.margin, ctx->leaf.fence_indent).pos;
+      rest = indent(s, line.margin, ctx->leaf.fence_indent);
       break;
     default:
       break;
   }
-  if (body < end) push(items, kind, body, end);
+  if (rest_start(rest) < end) push(items, kind, rest_start(rest), end);
   return boundary(CODE_LINE, end);
 }
 
@@ -3062,21 +3199,25 @@ static Block footnote(
   Text *text
 ) {
   uint32_t body = padding(s, close + 2);
+  table_start(s, body, end, ctx);
   while (newline(at(s, end))) {
     Line line = line_after(s, end, ctx);
     if (line.lazy || blank_line(s, line.body)) break;
-    uint32_t p = line.body.pos, last = line_end(s, p);
+    uint32_t p = spaces(s, line.body.pos), last = line_end(s, p);
+    bool table = table_start(s, p, last, ctx);
     if (
       !line.indented &&
-      (at(s, end - 1) != ' ' ||
+      (table ||
+        at(s, end - 1) != ' ' ||
         at(s, end - 2) != ' ' ||
         block_start(s, line, last, true, ctx) != BLANK)
     )
       break;
     end = last;
   }
+  ctx->tableless = false;
   Kind kind = opening(items, FOOTNOTE, pos);
-  note_label(items, pos, close);
+  note_label(s, items, pos, close);
   push(items, COLON, close + 1, close + 2);
   end = paragraph_text(s, body, end, false, ctx, items, text).end;
   return (Block){.kind = kind, .label = pos + 1, .end = end, .footnote = true};
@@ -3104,7 +3245,7 @@ static Block paragraph_start(
   Block b = {.kind = opening(items, DEFINITION, pos), .end = d.finish};
   b.label = pos + 1;
   if (items) {
-    uint32_t colon = emit_value(items, OPEN_LABEL, pos, d.close);
+    uint32_t colon = emit_value(s, items, OPEN_LABEL, pos, d.close);
     emit_definition(s, items, colon, d.finish);
   }
   uint32_t eol = padding(s, d.finish);
@@ -3116,8 +3257,7 @@ static Block paragraph_start(
   return b;
 }
 
-static uint32_t finish_leaf(Input *s, Tokens *items, Text *text) {
-  uint32_t pos = text->start;
+static uint32_t finish_leaf(Input *s, Tokens *items, uint32_t pos, Text *text) {
   for (uint32_t i = text->open.size; i--;) {
     Token leaf = text->open.data[i];
     switch (leaf.kind) {
@@ -3132,20 +3272,14 @@ static uint32_t finish_leaf(Input *s, Tokens *items, Text *text) {
         push(items, TARGET_CLOSE, leaf.close, leaf.close + 1);
         pos = leaf.close + 1;
         break;
-      case OPEN_LABEL:
-      case LT:
-      case DOUBLE_QUOTE:
-      case SINGLE_QUOTE:
-      case TITLE_OPEN:
-      case DESTINATION_TEXT:
+      default:
+        if (leaf.kind >= COUNT(values) || !values[leaf.kind].leaf) return pos;
         if (pos < leaf.close) {
-          push(items, value_kind(leaf.kind), pos, leaf.close);
+          push(items, values[leaf.kind].leaf, pos, leaf.close);
           if (!flush(s, items, text)) return NONE;
         }
-        pos = close_value(items, leaf.kind, leaf.close);
+        pos = close_value(s, items, leaf.kind, leaf.close);
         break;
-      default:
-        return pos;
     }
   }
   return pos;
@@ -3164,21 +3298,25 @@ static Kind resume(Input *s, const Context *ctx, Tokens *items, Text *text) {
     cells(s, 0, text->limit, true, items);
     return MORE;
   }
+  bool leading = text->kind == CONTINUED_QUOTE || text->kind == TASK;
+  if (text->kind == CONTINUED_QUOTE) text->kind = PARAGRAPH;
+  uint32_t limit = text->limit;
+  uint32_t pos = finish_leaf(s, items, leading ? 0 : text->start, text);
+  if (pos == NONE) return MORE;
   Kind kind = MORE;
-  if (text->kind == CONTINUED_QUOTE || text->kind == TASK) {
-    if (text->kind == CONTINUED_QUOTE) text->kind = PARAGRAPH;
-    if (quote_markers(s, items, 0, text->start, true) < text->start)
+  if (leading) {
+    if (text->open.size) push(items, COLON, pos, pos + 1);
+    else kind = BLANK;
+    if (quote_markers(s, items, pos, text->start, true) < text->start)
       return BLANK;
     push(items, text->kind, text->start, text->start);
     if (text->kind == TASK) {
       emit_task(s, items, text->start, text->limit);
       return BLANK;
     }
-    kind = BLANK;
     text->before = -1;
+    pos = text->start;
   }
-  uint32_t pos = finish_leaf(s, items, text), limit = text->limit;
-  if (pos == NONE) return kind;
   if (text->kind == CELL) lex_cells(s, items, pos, text);
   else if (text->kind == PARAGRAPH) lex_paragraph(s, items, pos, text);
   else if (text->kind != DEFINITION)
@@ -3229,8 +3367,7 @@ static Block fenced_code(
     .mode = FENCED,
     .fence_char = (uint8_t)at(s, body),
     .fence_length = after - body,
-    .fence_indent =
-      (uint8_t)(body - line.margin.pos + (line.margin.remaining > 0))
+    .fence_indent = (uint8_t)(line.body.column - line.margin.column)
   };
   return boundary(kind, last);
 }
@@ -3261,9 +3398,8 @@ open_block(Input *s, Line line, Context *ctx, Tokens *items, Text *text) {
     return paragraph_start(s, line, line_end(s, body), first, ctx, items, text);
   if (line.indented) {
     uint32_t end = line_end(s, body);
-    uint32_t start = line.margin.pos - (line.margin.remaining > 0);
-    Kind kind = opening(items, INDENTED, start);
-    push(items, CODE_TEXT, body, end);
+    Kind kind = opening(items, INDENTED, rest_start(line.margin));
+    push(items, CODE_TEXT, rest_start(line.body), end);
     ctx->leaf.mode = INDENT;
     return boundary(kind, end);
   }
@@ -3307,15 +3443,16 @@ open_block(Input *s, Line line, Context *ctx, Tokens *items, Text *text) {
     if (last == body + 2) {
       push(items, MATH_OPEN, body, last);
       ctx->leaf.mode = MATH;
-    } else push_math(items, body, last, 2);
+    } else push_math(s, items, body, last, 2);
     return boundary(kind, last);
   }
   unsigned html = html_start(s, body, end);
   if (html) {
-    Kind kind = opening(items, HTML, line.margin.pos);
+    uint32_t start = rest_start(line.margin);
+    Kind kind = opening(items, HTML, start);
     end = html_block_end(s, html, body, end, ctx);
-    begin_text(text, HTML, line.margin.pos, end);
-    push(items, HTML_TEXT, line.margin.pos, end);
+    begin_text(text, HTML, start, end);
+    push(items, HTML_TEXT, start, end);
     ctx->leaf.mode = FINISHED;
     return boundary(kind, end);
   }
@@ -3378,7 +3515,8 @@ typedef struct {
 } Index;
 
 static bool collect_labels(Input *s, Context ctx, Index *index) {
-  for (uint32_t pos = 0; read_to(s, pos);) {
+  read_to(s, NONE);
+  for (uint32_t pos = 0; pos < s->size;) {
     Block b = block(s, pos, &ctx, NULL, NULL);
     for (uint32_t i = pos; i < b.end; i++) {
       if (at(s, i) != '[') continue;
@@ -3448,7 +3586,7 @@ static uint32_t match_labels(Input *s, const Index *index, uint8_t *bits) {
     if (defined(s, &index->defined, label)) limit = mark(bits, label.ordinal);
     if (
       index->notes.size &&
-      note_end(s, label.start - 1, label.end + 1) == label.end &&
+      note_end(s, label.start - 1, label.end + 1, label.cell) == label.end &&
       defined(s, &index->notes, label)
     )
       limit = mark(bits, label.ordinal + 1);
@@ -3484,7 +3622,7 @@ static bool emit(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   uint32_t skip = (code & 1) ? get(bytes, &offset) : 0;
   uint32_t length = get(bytes, &offset);
   for (uint32_t i = 0; i < skip + length; i++) {
-    if (lexer->eof(lexer)) return false;
+    if (ended(lexer)) return false;
     take_scalar(lexer, i < skip);
   }
   lexer->result_symbol = (TSSymbol)(code / 2);
@@ -3517,30 +3655,31 @@ static Block give_up(Input *s, uint32_t end, Text *text) {
   return boundary(INVALID, end);
 }
 
-static bool scan(Input *s, const bool *valid, Tokens *items, Text *text) {
+static bool scan(
+  Input *s,
+  const State *before,
+  const bool *valid,
+  Tokens *items,
+  Text *text
+) {
   TSLexer *lexer = s->lexer;
   Scanner *scanner = text->scanner;
   State *state = &scanner->state;
-  Context ctx = state->context;
-  const Html html = state->html;
-  text->ctx = &ctx;
-  if (valid[CLOSE_LIST] && !valid[CLOSE_ITEM] && in_item(&ctx))
-    ctx.between = true;
+  Context *ctx = &state->context;
+  text->ctx = ctx;
+  if (valid[CLOSE_LIST] && !valid[CLOSE_ITEM] && in_item(ctx))
+    ctx->between = true;
   lexer->mark_end(lexer);
   text->ordinal = state->bracket;
   Block b = {.kind = MORE};
-  if (state->saved) b.kind = resume(s, &ctx, items, text);
-  else if (!lexer->eof(lexer)) b = block(s, 0, &ctx, items, text);
-  else if (ctx.leaf.mode != NORMAL) b = end_leaf(&ctx, 0);
-  else if (ctx.depth) b = close_container(&ctx, 0);
+  if (state->saved) b.kind = resume(s, ctx, items, text);
+  else if (!ended(lexer)) b = block(s, 0, ctx, items, text);
+  else if (ctx->leaf.mode != NORMAL) b = end_leaf(ctx, 0);
+  else if (ctx->depth) b = close_container(ctx, 0);
   else return false;
   if (b.kind == END) {
-    bool unfinished = state->html.mode != H_DATA;
+    if (state->html.mode != H_DATA) b.kind = HTML_STOP;
     state->html = (Html){0};
-    if (unfinished) {
-      lexer->result_symbol = HTML_STOP;
-      return !s->failed && valid[HTML_STOP];
-    }
   }
   if (b.kind != INVALID && !valid[b.kind]) return false;
   if (b.kind == BLANK && !items->size) {
@@ -3556,17 +3695,16 @@ static bool scan(Input *s, const bool *valid, Tokens *items, Text *text) {
     text->kind != FENCE &&
     has_bracket(s, b.end)
   ) {
-    state->pending = state->saved = 0;
-    state->html = html;
+    *state = *before;
     if (!index_labels(scanner, s)) return false;
-    ctx = state->context;
     items->size = 0;
     text->exceeded = false;
     text->queued = text->counted = 0;
     text->ordinal = state->bracket;
-    b = block(s, 0, &ctx, items, text);
+    b = block(s, 0, ctx, items, text);
   }
-  if (b.kind != CLOSE_ITEM || valid[INVALID]) state->context = ctx;
+  if (b.kind == HTML_STOP || (b.kind == CLOSE_ITEM && !valid[INVALID]))
+    *ctx = before->context;
   if (b.kind == INVALID) text->exceeded = true;
   if (!state->saved) enqueue(s, items, text);
   if (s->failed || items->failed || text->open.failed) return false;
@@ -3640,18 +3778,18 @@ bool tree_sitter_markdown_external_scanner_scan(
   if (scanner->state.pending) return emit(scanner, lexer, valid);
   if (valid[TEXT] && valid[END] && !valid[INVALID] && !scanner->state.saved)
     return end_text(lexer);
-  Scanner next = *scanner;
+  const Scanner before = *scanner;
   Input input = {.lexer = lexer};
   Tokens items = {0};
   Text text = {
-    .scanner = &next,
-    .saved = scanner->bytes + scanner->state.references
+    .scanner = scanner,
+    .saved = before.bytes + before.state.references
   };
-  bool ok = scan(&input, valid, &items, &text);
+  bool ok = scan(&input, &before.state, valid, &items, &text);
   ts_free(input.data);
   ts_free(items.data);
   ts_free(text.open.data);
   ts_free(text.last_ticks);
-  if (ok) *scanner = next;
+  if (!ok) *scanner = before;
   return ok;
 }

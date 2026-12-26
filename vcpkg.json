@@ -1,0 +1,10 @@
+{
+  "dependencies": ["tree-sitter"],
+  "configuration": {
+    "default-registry": {
+      "kind": "git",
+      "repository": "https://github.com/microsoft/vcpkg",
+      "baseline": "69ec07cccbefc8b3b475a35d0c356557d9a55f58"
+    }
+  }
+}

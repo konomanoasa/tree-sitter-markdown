@@ -124,6 +124,35 @@ A footnote and a shortcut link stay separate in either order
       (text))))
 
 ==================
+Footnotes match by the spelling of the references in their labels
+==================
+[^&#35;a&lt;] [^#a&lt;]
+
+[^&#35;a&lt;]: note
+---
+
+(document
+  (paragraph
+    (footnote_reference
+      label: (character_reference
+        digits: (reference_digits))
+      label: (footnote_label)
+      label: (character_reference
+        name: (reference_name)))
+    (text)
+    (character_reference
+      name: (reference_name))
+    (text))
+  (footnote_definition
+    label: (character_reference
+      digits: (reference_digits))
+    label: (footnote_label)
+    label: (character_reference
+      name: (reference_name))
+    (paragraph
+      (text))))
+
+==================
 Only a complete inline target prevents the preceding shortcut and footnote
 ==================
 [a][^m](u)
@@ -243,6 +272,58 @@ A footnote definition line is not a table header but a table may follow it
     (text)
     (footnote_reference
       label: (footnote_label))))
+
+==================
+A table ends a footnote whose last line has two trailing spaces
+==================
+[^a]: x  
+y|z
+-|-
+
+[^b]: x  
+    y|z
+-|-
+
+[^c]: x  
+-|-  
+y|z  
+-|-
+---
+
+(document
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)))
+  (table
+    (table_header
+      (table_cell
+        (text))
+      (table_cell
+        (text)))
+    (table_delimiter_row
+      (table_alignment
+        (table_delimiter))
+      (table_alignment
+        (table_delimiter))))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)
+      (hard_line_break)
+      (text)))
+  (paragraph
+    (text))
+  (footnote_definition
+    label: (footnote_label)
+    (paragraph
+      (text)
+      (hard_line_break)
+      (text)
+      (hard_line_break)
+      (text)
+      (hard_line_break)
+      (text))))
 
 ==================
 A footnote and a link with overlapping labels resolve independently
@@ -406,6 +487,93 @@ $`a$
     (text))
   (paragraph
     (text)))
+
+==================
+An escaped backtick beside a dollar shows a math delimiter as text
+==================
+$\` and \`$ surround $`x`$
+
+$\`a$ $a\`$
+
+$a\`b$
+---
+
+(document
+  (paragraph
+    (text)
+    (backslash_escape)
+    (text)
+    (backslash_escape)
+    (text)
+    (inline_math
+      opening: (math_delimiter)
+      (math_text)
+      closing: (math_delimiter)))
+  (paragraph
+    (text)
+    (backslash_escape)
+    (text)
+    (backslash_escape)
+    (text))
+  (paragraph
+    (inline_math
+      opening: (math_delimiter)
+      (math_text)
+      closing: (math_delimiter))))
+
+==================
+A dollar between span tags is text but math between them stays math
+==================
+<span>$</span>1 + <span>$</span>2 = $3$
+
+$a <SPAN>$</SPAN>b$
+
+<span>$x$</span>
+---
+
+(document
+  (paragraph
+    (inline_html
+      (start_tag
+        name: (tag_name)))
+    (text)
+    (inline_html
+      (end_tag
+        name: (tag_name)))
+    (text)
+    (inline_html
+      (start_tag
+        name: (tag_name)))
+    (text)
+    (inline_html
+      (end_tag
+        name: (tag_name)))
+    (text)
+    (inline_math
+      opening: (math_delimiter)
+      (math_text)
+      closing: (math_delimiter)))
+  (paragraph
+    (text)
+    (inline_html
+      (start_tag
+        name: (tag_name)))
+    (text)
+    (inline_html
+      (end_tag
+        name: (tag_name)))
+    (text))
+  (paragraph
+    (inline_html
+      (start_tag
+        name: (tag_name)))
+    (inline_math
+      opening: (math_delimiter)
+      (math_text)
+      closing: (math_delimiter))
+    (inline_html
+      (end_tag
+        name: (tag_name)))))
 
 ==================
 Block math keeps quote markers and line contents separate

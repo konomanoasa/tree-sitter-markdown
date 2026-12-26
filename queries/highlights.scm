@@ -133,8 +133,8 @@
 
 [
   (destination_text)
-  (uri)
-  (email_address)
+  (uri_text)
+  (email_address_text)
 ] @markup.link.url
 
 (link_title) @string

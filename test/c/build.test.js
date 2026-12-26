@@ -6,8 +6,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
+import { configureCBinding } from "../../scripts/check-c.js";
 import {
   assertLicenses,
   configuration,
@@ -18,11 +19,14 @@ import {
 } from "../support/build.js";
 
 const windows = process.platform === "win32";
-const compiler =
-  process.env.CC ??
-  (process.platform === "darwin"
-    ? "/opt/homebrew/opt/llvm/bin/clang"
-    : "clang");
+const compiler = process.env.CC ?? "clang";
+
+const runtime = readFileSync(
+  join(configureCBinding(), "runtime-prefix.txt"),
+  "utf8",
+).trim();
+if (windows)
+  process.env.PATH = [join(runtime, "bin"), process.env.PATH].join(delimiter);
 
 function installGrammar(build, directory) {
   const source = unpackNpmArchive(directory);
@@ -79,15 +83,9 @@ function compileConsumer(directory, { prefix, lib, pc }) {
       `/Fe:${binary}`,
       `/I${join(prefix, "include")}`,
       join(lib, `${packageName}.lib`),
-      "tree-sitter.lib",
+      `/I${join(runtime, "include")}`,
+      join(runtime, "lib", "tree-sitter.lib"),
     );
-    const runtime = process.env.TREE_SITTER_PREFIX;
-    if (runtime)
-      args.push(
-        `/I${join(runtime, "include")}`,
-        "/link",
-        `/LIBPATH:${join(runtime, "lib")}`,
-      );
   } else {
     const installed = run(
       "pkg-config",
@@ -97,7 +95,7 @@ function compileConsumer(directory, { prefix, lib, pc }) {
     assert.equal(realpathSync(installed), realpathSync(prefix));
     const flags = run(
       "pkg-config",
-      ["--cflags", "--libs", pc, "tree-sitter"],
+      ["--cflags", "--libs", pc, join(runtime, "lib/pkgconfig/tree-sitter.pc")],
       directory,
     );
     writeFileSync(join(directory, "flags.rsp"), flags);

@@ -1,8 +1,10 @@
 .DS_Store
 
-parsers/
+.cmake-build/
+vcpkg_installed/
 
 node_modules/
+parsers/
 build/
 
 .venv/

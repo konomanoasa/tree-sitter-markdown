@@ -112,7 +112,7 @@ test("Block HTML distinguishes unquoted values, comments, declarations and liter
     ["<", "punctuation.delimiter"],
     ["?", "punctuation.delimiter"],
     ["pi", "keyword"],
-    [" c", "markup.raw"],
+    ["c", "markup.raw"],
     ["?", "punctuation.delimiter"],
     [">", "punctuation.delimiter"],
     ["<", "punctuation.delimiter"],
