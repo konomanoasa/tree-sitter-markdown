@@ -12,7 +12,6 @@ If:
 CompileFlags:
   Add:
     - -std=c17
-    - -xc
 
 ---
 If:
@@ -25,23 +24,7 @@ CompileFlags:
 ---
 If:
   PathMatch:
-    - bindings/go/.*scanner\.c
-CompileFlags:
-  Add:
-    - -ferror-limit=0
-
----
-If:
-  PathMatch:
     - bindings/node/.*\.cc
 CompileFlags:
-  CompilationDatabase: build/Release
   Add:
     - -std=c++17
-
----
-If:
-  PathMatch:
-    - test/c/bindings\.test\.c
-CompileFlags:
-  CompilationDatabase: .cmake-build

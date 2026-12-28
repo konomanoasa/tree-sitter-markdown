@@ -1,6 +1,6 @@
 #include <Python.h>
 
-#include "../../src/tree_sitter/parser.h"
+typedef struct TSLanguage TSLanguage;
 
 const TSLanguage *tree_sitter_markdown(void);
 

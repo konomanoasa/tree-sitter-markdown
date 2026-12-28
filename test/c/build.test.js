@@ -8,7 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { configureCBinding } from "../../scripts/check-c.js";
+import { configureCBinding } from "../../scripts/configure-clangd.js";
 import {
   assertLicenses,
   configuration,

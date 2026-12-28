@@ -17,8 +17,7 @@ let package = Package(
       path: ".",
       sources: ["src/parser.c", "src/scanner.c"],
       resources: [.copy("queries")],
-      publicHeadersPath: "bindings/swift",
-      cSettings: [.headerSearchPath("src")]
+      publicHeadersPath: "bindings/swift"
     ),
     .testTarget(
       name: "TreeSitterMarkdownTests",

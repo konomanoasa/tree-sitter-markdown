@@ -1,5 +1,7 @@
 .DS_Store
 
+compile_commands.json
+.cache/
 .cmake-build/
 vcpkg_installed/
 

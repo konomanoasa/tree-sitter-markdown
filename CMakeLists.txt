@@ -64,7 +64,10 @@ install(FILES bindings/c/tree_sitter/tree-sitter-markdown.h DESTINATION "${CMAKE
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/tree-sitter-markdown.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 install(FILES queries/highlights.scm DESTINATION "${CMAKE_INSTALL_DATADIR}/tree-sitter/queries/markdown")
 
-add_custom_target(ts-test COMMAND tree-sitter test WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+add_custom_target(ts-test
+  COMMAND node scripts/tree-sitter.js test-corpus --rebuild
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
 
 if(TREE_SITTER_BUILD_C_TEST)
   set(runtime "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
