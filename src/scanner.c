@@ -3269,7 +3269,8 @@ static uint32_t finish_leaf(Input *s, Tokens *items, uint32_t pos, Text *text) {
         pos = leaf.close + 1;
         break;
       default:
-        if (leaf.kind >= COUNT(values) || !values[leaf.kind].leaf) return pos;
+        if ((size_t)leaf.kind >= COUNT(values) || !values[leaf.kind].leaf)
+          return pos;
         if (pos < leaf.close) {
           push(items, values[leaf.kind].leaf, pos, leaf.close);
           if (!flush(s, items, text)) return NONE;

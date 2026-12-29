@@ -23,7 +23,7 @@ test("The CLI accepts the Markdown highlight query and its capture names", () =>
     "highlight",
     "--check",
     "--scope",
-    "text.markdown",
+    "text.html.markdown",
     "--config-path",
     runner.configPath,
     "--captures-path",

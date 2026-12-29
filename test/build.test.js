@@ -60,7 +60,7 @@ test("grammar registrations match the supported languages", () => {
     {
       name: "markdown",
       title: "Markdown",
-      scope: "text.markdown",
+      scope: "text.html.markdown",
       path: ".",
       "file-types": ["md"],
       highlights: "queries/highlights.scm",
