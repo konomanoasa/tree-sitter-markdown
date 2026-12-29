@@ -1,18 +1,12 @@
 import {
-  mkdtempSync,
+  mkdtempDisposableSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-
-const root = resolve(process.argv[2] ?? join(import.meta.dirname, ".."));
-const { generateParser, grammars, packageName } = await import(
-  pathToFileURL(join(root, "scripts", "tree-sitter.js")).href
-);
+import { join, relative } from "node:path";
+import { generateParser, grammars, packageName, root } from "./tree-sitter.js";
 
 const generatedPaths = [
   "characters.h",
@@ -145,44 +139,41 @@ function reportParserMetrics(generatedRoot) {
 }
 
 function main(args) {
-  if (args.length > 1) {
-    throw new Error("Usage: node scripts/check-generated.js [root]");
+  if (args.length !== 0) {
+    throw new Error("Usage: node scripts/check-generated.js");
   }
 
-  const generatedRoot = mkdtempSync(
+  using scratch = mkdtempDisposableSync(
     join(tmpdir(), `${packageName}-generated-`),
   );
-  try {
-    generateParser(generatedRoot);
+  const generatedRoot = scratch.path;
+  generateParser(generatedRoot);
 
-    let failed = false;
-    const stale = [];
-    const generatedDirectory = join(generatedRoot, "src");
-    const actualPaths = listFiles(generatedDirectory);
-    if (JSON.stringify(actualPaths) !== JSON.stringify(generatedPaths)) {
-      console.error(`${grammars[0].name}: generated file manifest differs.`);
-      console.error(`Expected:\n${generatedPaths.join("\n")}`);
-      console.error(`Actual:\n${actualPaths.join("\n")}`);
-      failed = true;
-    }
-    for (const path of generatedPaths) {
-      const repositoryPath = join(root, "src", path);
-      if (different(join(generatedDirectory, path), repositoryPath)) {
-        stale.push(relative(root, repositoryPath));
-      }
-    }
-    if (stale.length > 0) {
-      console.error("Generated parser files are stale or missing:");
-      for (const path of stale) console.error(`  ${path}`);
-      console.error("Run npm run generate and review the results.");
-      failed = true;
-    }
-
-    reportParserMetrics(generatedRoot);
-    return failed ? 1 : 0;
-  } finally {
-    rmSync(generatedRoot, { recursive: true, force: true });
+  let failed = false;
+  const stale = [];
+  const generatedDirectory = join(generatedRoot, "src");
+  const actualPaths = listFiles(generatedDirectory);
+  if (JSON.stringify(actualPaths) !== JSON.stringify(generatedPaths)) {
+    console.error(`${grammars[0].name}: generated file manifest differs.`);
+    console.error(`Expected:\n${generatedPaths.join("\n")}`);
+    console.error(`Actual:\n${actualPaths.join("\n")}`);
+    failed = true;
   }
+  for (const path of generatedPaths) {
+    const repositoryPath = join(root, "src", path);
+    if (different(join(generatedDirectory, path), repositoryPath)) {
+      stale.push(relative(root, repositoryPath));
+    }
+  }
+  if (stale.length > 0) {
+    console.error("Generated parser files are stale or missing:");
+    for (const path of stale) console.error(`  ${path}`);
+    console.error("Run npm run generate and review the results.");
+    failed = true;
+  }
+
+  reportParserMetrics(generatedRoot);
+  return failed ? 1 : 0;
 }
 
 try {

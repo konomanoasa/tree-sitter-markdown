@@ -55,7 +55,8 @@ $(BUILD)/$(SHARED): $(OBJECTS)
 	$(CC) $(LDFLAGS) $(SHARED_FLAGS) $^ $(LDLIBS) -o $@
 
 $(PC): bindings/c/$(NAME).pc.in | $(BUILD)
-	sed -e 's|@PREFIX@|$(PREFIX)|g' \
+	sed -e 's|@PROJECT_NAME@|$(NAME)|g' \
+	    -e 's|@PREFIX@|$(PREFIX)|g' \
 	    -e 's|@LIBDIR@|$(LIBDIR)|g' \
 	    -e 's|@INCLUDEDIR@|$(INCLUDEDIR)|g' \
 	    -e 's|@DESCRIPTION@|$(DESCRIPTION)|g' \

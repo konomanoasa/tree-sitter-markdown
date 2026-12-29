@@ -164,7 +164,6 @@ static bool unicode_punctuation(int32_t c) {
 static Position
 margin_at(Input *s, uint32_t pos, const Context *ctx, Tokens *items);
 
-// The lookahead is 0 at the end of the input, but also for a NUL.
 static bool ended(const TSLexer *lexer) {
   return !lexer->lookahead && lexer->eof(lexer);
 }
@@ -315,7 +314,6 @@ static Position indent(Input *s, Position p, uint32_t width) {
   return p;
 }
 
-// A tab that is partly consumed belongs to what follows.
 static uint32_t rest_start(Position p) {
   return p.pos - (p.remaining > 0);
 }
@@ -485,7 +483,6 @@ static uint32_t definition_end(Input *s, uint32_t pos, Lines *lines) {
   return line_stop(at(s, eol)) ? finish : 0;
 }
 
-// What a value that is still open holds, and the token that ends it.
 static const struct {
   Kind leaf, closer;
 } values[] = {
@@ -1967,7 +1964,6 @@ static Token construct_at(Input *s, uint32_t i, Text *text) {
   return t;
 }
 
-// Neither starts nor ends a construct, so that a text can pass over it.
 static bool inert(int32_t c) {
   return horizontal(c) ||
     digit(c) ||

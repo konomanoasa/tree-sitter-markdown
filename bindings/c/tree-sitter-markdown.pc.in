@@ -2,9 +2,9 @@ prefix=@PREFIX@
 libdir=@LIBDIR@
 includedir=@INCLUDEDIR@
 
-Name: tree-sitter-markdown
+Name: @PROJECT_NAME@
 Description: @DESCRIPTION@
 URL: @HOMEPAGE_URL@
 Version: @VERSION@
-Libs: -L${libdir} -ltree-sitter-markdown
+Libs: -L${libdir} -l@PROJECT_NAME@
 Cflags: -I${includedir}

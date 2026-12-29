@@ -49,8 +49,15 @@ static void *test_calloc(size_t count, size_t size) {
   return ++allocation_count == failure ? NULL : calloc(count, size);
 }
 
+#ifdef TREE_SITTER_REUSE_ALLOCATOR
+void *(*ts_current_calloc)(size_t, size_t) = test_calloc;
+void *(*ts_current_realloc)(void *, size_t) = test_realloc;
+void (*ts_current_free)(void *) = free;
+#else
 #define ts_realloc test_realloc
 #define ts_calloc test_calloc
+#endif
+
 #include "../src/scanner.c"
 
 static void test_nul_before_line_end(void) {

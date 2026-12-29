@@ -14,22 +14,23 @@ const caseFolding = {
   statuses: ["C", "F"],
 };
 
-async function readUcd(source) {
+async function readUcd(source, version) {
   const response = await fetch(source, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${source} returned ${response.status}`);
   const text = await response.text();
   const name = source.split("/").at(-1).slice(0, -4);
-  const [version] = source.match(/\d+\.\d+\.\d+/);
   if (name === "UnicodeData") {
+    const rows = text.trimEnd().split("\n");
     if (
-      !text.startsWith("0000;<control>;") ||
-      !text.includes("\n10FFFD;<Plane 16 Private Use, Last>;")
+      !rows[0].startsWith("0000;<control>;") ||
+      !rows.at(-1)?.startsWith("10FFFD;<Plane 16 Private Use, Last>;") ||
+      rows.some((row) => row.split(";").length !== 15)
     )
-      throw new Error(`Invalid UnicodeData from ${source}`);
-  } else if (
-    !text.startsWith(`# ${name}-${version}.txt`) ||
-    !/#\s*EOF$/.test(text.trimEnd())
-  )
+      throw new Error(`Invalid or incomplete UCD data from ${source}`);
+    return text;
+  }
+  const header = `# ${name}-${version}.txt`;
+  if (!text.startsWith(header) || !/#\s*EOF$/.test(text.trimEnd()))
     throw new Error(`Invalid or incomplete UCD data from ${source}`);
   return text;
 }
@@ -44,9 +45,10 @@ const check = process.argv[2] === "--check";
 if (process.argv.length !== (check ? 3 : 2))
   throw new Error("Usage: node scripts/generate-unicode.js [--check]");
 
-const [unicodeData, folding] = await Promise.all(
-  [sources[0], caseFolding.sources[0]].map(readUcd),
-);
+const [unicodeData, folding] = await Promise.all([
+  readUcd(sources[0], version),
+  readUcd(caseFolding.sources[0], caseFolding.version),
+]);
 const properties = {
   Decimal_Number: [],
   Letter: [],

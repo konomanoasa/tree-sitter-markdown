@@ -10,10 +10,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import npmPackage from "../../package.json" with { type: "json" };
 import {
   assertLicenses,
   assertMetadata,
-  packageName,
   referencePlatform,
   root,
   run,
@@ -44,7 +44,7 @@ test("Rust metadata matches the grammar and license", {
   skip: !referencePlatform,
 }, () => {
   const crate = packageMetadata(root);
-  assert.equal(crate.name, `konomanoasa-${packageName}`);
+  assert.equal(crate.name, npmPackage.name.replace(/^@([^/]+)\//, "$1-"));
   assertMetadata(
     crate.version,
     crate.description,

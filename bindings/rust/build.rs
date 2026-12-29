@@ -6,7 +6,8 @@ fn main() {
   }
 
   println!("cargo::rerun-if-changed=src");
+  let library = std::env::var("CARGO_MANIFEST_LINKS").unwrap();
   build
     .files(["src/parser.c", "src/scanner.c"])
-    .compile("tree-sitter-markdown");
+    .compile(&library);
 }

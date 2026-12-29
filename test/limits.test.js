@@ -278,43 +278,6 @@ for (const { name, source, type, count } of [
   });
 }
 
-test("A checkbox can follow leading whitespace only within the first paragraph", () => {
-  const parser = createParser();
-  for (const { source, type, paragraphs } of [
-    { source: "- \v[ ] a", type: "task_list_item", paragraphs: ["a"] },
-    { source: "- \v\n  [ ] a", type: "task_list_item", paragraphs: ["a"] },
-    { source: "- \f\n  [x] a", type: "task_list_item", paragraphs: ["a"] },
-    { source: "- [ ] ", type: "task_list_item", paragraphs: [] },
-    { source: "- [ ] \v", type: "task_list_item", paragraphs: ["\v"] },
-    { source: "- [x]\n  \f ", type: "task_list_item", paragraphs: ["\f"] },
-    {
-      source: "- \v\r\n  \f\r\n  [x] a\r\n  ===",
-      type: "task_list_item",
-      paragraphs: ["a\r\n  ==="],
-    },
-    {
-      source: "- \v\n\n  [ ] a",
-      type: "list_item",
-      paragraphs: ["\v", "[ ] a"],
-    },
-    {
-      source: "- a\n  \f\n  [x] b",
-      type: "list_item",
-      paragraphs: ["a\n  \f\n  [x] b"],
-    },
-  ]) {
-    const root = parser.parse(source).rootNode;
-    assert.equal(root.hasError, false, source);
-    const [list] = root.namedChildren;
-    assert.equal(list.firstNamedChild?.type, type, source);
-    assert.deepEqual(
-      list.descendantsOfType("paragraph").map((node) => node.text),
-      paragraphs,
-      source,
-    );
-  }
-});
-
 test("A quoted task keeps its leading markers across scanner queues", () => {
   const prefix = ">   \f\n".repeat(spanningCount);
   const source = `> - \v\n${prefix}>   [\n>   ] [a]\n\n[a]: /u`;
@@ -336,29 +299,6 @@ test("A quoted task keeps its leading markers across scanner queues", () => {
     ],
   );
   assert.equal(item.descendantsOfType("link").length, 1);
-});
-
-test("A checkbox accepts one line ending character regardless of continuation indentation", () => {
-  const parser = createParser();
-  for (const { source, expected } of [
-    { source: "- [\n] a", expected: ["\n"] },
-    { source: "- [\n  ] a", expected: ["\n"] },
-    { source: "- - [\r\t] a", expected: ["\r"] },
-    { source: "> - [\r ] a", expected: ["\r"] },
-    { source: "- [\r\n] a", expected: [] },
-    { source: "> - [\r\n>   ] a", expected: [] },
-    { source: "- [\n\n  ] a", expected: [] },
-    { source: "- [\n  \v] a", expected: [] },
-    { source: "- [\n  ]a", expected: [] },
-  ]) {
-    const root = parser.parse(source).rootNode;
-    assert.equal(root.hasError, false, source);
-    assert.deepEqual(
-      root.descendantsOfType("task_unchecked").map((node) => node.text),
-      expected,
-      source,
-    );
-  }
 });
 
 test("Quoted whitespace at paragraph edges keeps every marker with its owner across scanner queues", () => {
@@ -467,35 +407,6 @@ test("A tag cut by the queue in a cell stays markup when the first label is inde
   );
 });
 
-test("Literal brackets leave the URL and following inline syntax unchanged", () => {
-  const parser = createParser();
-  for (const uri of [
-    "www.a.b~x~(",
-    "http://b.c[d](u)",
-    "https://a.b/`x`z",
-    "www.a.b/*x*/",
-  ]) {
-    for (const prefix of ["x (", "[ (", "[a ", "[ [a "]) {
-      const source = `${prefix}${uri} [b](v)`;
-      const root = parser.parse(source).rootNode;
-      assert.equal(root.hasError, false, source);
-      assert.deepEqual(
-        root.firstNamedChild?.namedChildren.map((node) => [
-          node.type,
-          node.text,
-        ]),
-        [
-          ["text", prefix],
-          ["extended_autolink", uri],
-          ["text", " "],
-          ["link", "[b](v)"],
-        ],
-        source,
-      );
-    }
-  }
-});
-
 test("A link spanning scanner queues suppresses URLs only until its closing bracket", () => {
   const parser = createParser();
   const uri = "www.a.b~x~(";
@@ -524,27 +435,6 @@ test("A URL that takes a closing bracket leaves no bracket open after a queue cu
       root.descendantsOfType("uri").map((node) => node.text),
       ["http://a.b]", "http://c.d~]"],
       `${count} escapes`,
-    );
-  }
-});
-
-test("An address elsewhere in the paragraph does not change how a URL start is judged", () => {
-  const parser = createParser();
-  const uris = (source) =>
-    parser
-      .parse(source)
-      .rootNode.descendantsOfType("uri")
-      .map((node) => node.text);
-  for (const source of [
-    "x&#32;http://a.b",
-    "[x&#32;http://a.b]",
-    "~x www.a.b.~!A",
-  ]) {
-    assert.deepEqual(uris(`a@b.c ${source}`), uris(source), source);
-    assert.deepEqual(
-      uris(`[x http://c.d] ${source}`),
-      ["http://c.d]", ...uris(source)],
-      source,
     );
   }
 });

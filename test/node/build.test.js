@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   copyFileSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -18,9 +19,8 @@ test("npm archives build installable Node.js bindings with their public API", ()
       : tmpdir();
   const directory = mkdtempSync(join(temporaryRoot, "node-"));
   try {
-    const archive = realpathSync(
-      join(directory, packNpmArchive(directory).filename),
-    );
+    const { name, filename } = packNpmArchive(directory);
+    const archive = realpathSync(join(directory, filename));
     writeFileSync(
       join(directory, "package.json"),
       JSON.stringify({
@@ -33,6 +33,12 @@ test("npm archives build installable Node.js bindings with their public API", ()
       }),
     );
     runNpm(["install", archive], directory);
+    const installed = join(directory, "node_modules", name);
+    const manifest = JSON.parse(
+      readFileSync(join(installed, "package.json"), "utf8"),
+    );
+    const types = manifest.exports["."].types;
+    assert.ok(readFileSync(join(installed, types), "utf8").trim().length > 0);
     copyFileSync(
       join(import.meta.dirname, "bindings.test.js"),
       join(directory, "bindings.test.js"),
