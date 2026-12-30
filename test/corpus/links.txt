@@ -212,6 +212,38 @@ An escaped quote inside a title and an escaped backslash before its end
     title: (link_title)))
 
 ==================
+A quote after an escaped backslash ends a title
+==================
+[a](u "b\\" c")
+---
+
+(document
+  (paragraph
+    (text)
+    (backslash_escape)
+    (text)))
+
+==================
+Text after a title on its own line leaves the definition without the title
+==================
+[a]: /u
+"t" b
+
+[a]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (paragraph
+    (text))
+  (paragraph
+    (link
+      (text))))
+
+==================
 Even an escaped line ending interrupts an angle enclosed destination
 ==================
 > [a](<b\

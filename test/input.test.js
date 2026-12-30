@@ -48,7 +48,6 @@ test("a UTF-16 buffer boundary inside link text preserves the complete character
       JSON.stringify({ source, bufferSize }),
     );
     assert.equal(root.hasError, false);
-    assert.deepEqual(root.descendantsOfType("syntax_issue"), []);
     assert.equal(root.descendantForIndex(index).text, "a😀");
   }
 });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createParser } from "./support/parser.js";
 
 const emphasisCount = 512;
-const strongDepth = 200;
+const inlineDepth = 450;
 const lineCount = 512;
 const entityCount = 1024;
 const quoteDepth = 200;
@@ -15,10 +15,23 @@ const longestWord = "a".repeat(maxLabelLength - 2);
 const noteReferences = Math.floor((maxLabelLength - 1) / "&lt;".length);
 const longestNote = "&lt;".repeat(noteReferences);
 const referenceCount = 8500;
+const sectionCount = 300;
+const sectionLines = 20;
 const spanningCount = 600;
+const deepestQuotes = 850;
 
+const longTag = `<a ${"b='&amp;c' ".repeat(40)}>`;
 const codeSpan = (width) => `${"`".repeat(width)}a${"`".repeat(width)}`;
 const reference = (label) => `[${label}]\n\n[${label}]: /u`;
+// Alternating match bytes prevent run-length compression.
+const labels = (count) => "[a] [^a] [b] [c]\n\n".repeat(count);
+const section = `${"[b] [^a]\n\n`[b] [^a]`\n\n".repeat(sectionLines)}[b]: /u\n\n`;
+const strong = (depth) => `${"**".repeat(depth)}x${"**".repeat(depth)}`;
+const nestedStrong = strong(inlineDepth);
+const digits = [..."0123456789"];
+const digitReferences = digits
+  .map((digit) => `[${digit}] ${"[a] ".repeat(23)}`)
+  .join("");
 
 for (const { name, source, type, count } of [
   {
@@ -28,10 +41,34 @@ for (const { name, source, type, count } of [
     count: emphasisCount,
   },
   {
-    name: "Strong emphasis nested 200 deep around one word keeps every delimiter",
-    source: `${"**".repeat(strongDepth)}x${"**".repeat(strongDepth)}`,
+    name: "Strong emphasis nested 450 deep around one word keeps every delimiter",
+    source: nestedStrong,
     type: "strong_emphasis",
-    count: strongDepth,
+    count: inlineDepth,
+  },
+  {
+    name: "Strong emphasis nested 450 deep around a long tag keeps every delimiter",
+    source: `${"**".repeat(inlineDepth)}${longTag}${"**".repeat(inlineDepth)}`,
+    type: "strong_emphasis",
+    count: inlineDepth,
+  },
+  {
+    name: "Emphasis nested 450 deep goes on after a long tag",
+    source: `${"*a ".repeat(inlineDepth)}${longTag}b${"*".repeat(inlineDepth)}`,
+    type: "emphasis",
+    count: inlineDepth,
+  },
+  {
+    name: "A run of delimiters that a cell cuts leaves the next cell its own",
+    source: `|a|b|\n|-|-|\n|${nestedStrong}|**b**c|`,
+    type: "strong_emphasis",
+    count: inlineDepth + 1,
+  },
+  {
+    name: "Images nested 450 deep keep every bracket",
+    source: `${"![".repeat(inlineDepth)}a${"](u)".repeat(inlineDepth)}`,
+    type: "image",
+    count: inlineDepth,
   },
   {
     name: "Only internal newlines become soft line breaks",
@@ -156,6 +193,114 @@ for (const { name, source, type, count } of [
     count: referenceCount,
   },
   {
+    name: "A final definition resolves its references among more labels than the state holds",
+    source: `${labels(2000)}[a]: /u`,
+    type: "link",
+    count: 2000,
+  },
+  {
+    name: "A final footnote resolves its references among more labels than the state holds",
+    source: `${labels(2000)}[^a]: b`,
+    type: "footnote_reference",
+    count: 2000,
+  },
+  {
+    name: "A definition in each section and a first one resolve references among more labels than the state holds",
+    source: `[a]: /u\n\n${section.repeat(sectionCount)}[a]`,
+    type: "link",
+    count: sectionLines * sectionCount + 1,
+  },
+  {
+    name: "A quoted paragraph holds more labels across lines than the state",
+    source: `> x${" [a\n> b] [c] [d]".repeat(3000)}\n\n> [a b]: /u`,
+    type: "link",
+    count: 3000,
+  },
+  {
+    name: "Emphasis goes on past the last label of a paragraph that holds more than the state",
+    source: `*x ${"[a] [^a] [b] [c] ".repeat(2000)}[b* c] d*\n\n[a]: /u\n[b* c]: /u`,
+    type: "emphasis",
+    count: 1,
+  },
+  {
+    name: "Lines like definitions stay text in a deep paragraph with more labels than the state holds",
+    source: `${">".repeat(deepestQuotes)} x\n${"[a]: /u\n[b]: /v\n[c]: /w\n".repeat(3000)}\n> [a]: /u`,
+    type: "link",
+    count: 3000,
+  },
+  {
+    name: "Rows hold more labels with escaped pipes than the state",
+    source: `|a|\n|-|\n${`|${"[a\\|b] [c] [d] ".repeat(500)}|\n`.repeat(6)}\n[a|b]: /u`,
+    type: "link",
+    count: 3000,
+  },
+  {
+    name: "A first definition resolves references between more brackets of code than the state holds",
+    source: `[b]: /u\n\n${`[b]\n\n~~~\n${"a[b] = c[d] + e[f]\n".repeat(sectionLines)}~~~\n\n`.repeat(sectionCount)}`,
+    type: "link",
+    count: sectionCount,
+  },
+  {
+    name: "A first definition resolves a reference after more brackets of raw HTML than the state holds",
+    source: `[a]: /u\n\n<pre>\n[b]\n${labels(2000)}</pre>\n\n[a]`,
+    type: "link",
+    count: 1,
+  },
+  {
+    name: "A first definition resolves as many references as the state holds",
+    source: `[a]: /u\n\n${labels(1400)}`,
+    type: "link",
+    count: 1400,
+  },
+  {
+    name: "Quotes nested 850 deep fit after more labels than the state holds",
+    source: `${labels(2000)}${">".repeat(deepestQuotes)} a\n\n[a]: /u`,
+    type: "block_quote",
+    count: deepestQuotes,
+  },
+  {
+    name: "Quotes nested 850 deep fit after many references to a first definition",
+    source: `[a]: /u\n\n${labels(1000)}${">".repeat(deepestQuotes)} a`,
+    type: "block_quote",
+    count: deepestQuotes,
+  },
+  {
+    name: "A definition in quotes nested 880 deep resolves references after them",
+    source: `${">".repeat(880)} [a]: /u\n\n${labels(20)}`,
+    type: "link",
+    count: 20,
+  },
+  {
+    name: "Quotes nested 850 deep fit before a first definition with many references",
+    source: `${">".repeat(deepestQuotes)} [a]\n\n[a]: /u\n\n${labels(1000)}`,
+    type: "block_quote",
+    count: deepestQuotes,
+  },
+  {
+    name: "Strong emphasis nested 450 deep fits before a first definition with many references",
+    source: `[a] ${nestedStrong}\n\n[a]: /u\n\n${labels(1000)}`,
+    type: "strong_emphasis",
+    count: inlineDepth,
+  },
+  {
+    name: "Strong emphasis nested 450 deep fits before ten definitions with many references each",
+    source: `[a]\n\n${nestedStrong}\n\n${digits.map((digit) => `[${digit}]: /u\n`).join("")}\n${digitReferences.repeat(25)}`,
+    type: "strong_emphasis",
+    count: inlineDepth,
+  },
+  {
+    name: "Strong emphasis nested 450 deep fits after code spans with many labels of a first definition",
+    source: `[a]: /u\n\n${strong(250)}\n\n${"`[a] [^a] [b] [c]`\n\n".repeat(500)}${nestedStrong}\n\n${"[b] [^b] [c] [c]\n\n".repeat(800)}[b]: /u`,
+    type: "strong_emphasis",
+    count: 250 + inlineDepth,
+  },
+  {
+    name: "Strong emphasis nested 450 deep fits twice between many references",
+    source: `${labels(700)}${nestedStrong}\n\n${labels(30)}${nestedStrong}\n\n${labels(700)}[a]: /u`,
+    type: "strong_emphasis",
+    count: 2 * inlineDepth,
+  },
+  {
     name: "Emphasis spans more links than one scan can queue",
     source: `*${"[a](u) ".repeat(spanningCount)}b*`,
     type: "emphasis",
@@ -278,6 +423,44 @@ for (const { name, source, type, count } of [
   });
 }
 
+for (const { name, before, after } of [
+  {
+    name: "A nest deeper than the state holds leaves the next one whole",
+    before: `[a]: /u\n\n[a]\n\n${"**a ".repeat(600)}${"a** ".repeat(600)}`,
+    after: `${labels(40)}${"[a] [a] [b] [b] [b]\n\n".repeat(600)}[b]: /u`,
+  },
+  {
+    name: "More matches with a first definition than the state holds leave the next nest whole",
+    before: `[a]: /u\n\n${labels(2000)}`,
+    after: "",
+  },
+]) {
+  test(name, () => {
+    const source = `${before}\n\n${nestedStrong}\n\n${after}`;
+    const root = createParser().parse(source).rootNode;
+    assert.equal(root.endIndex, source.length);
+    const nest = root
+      .descendantsOfType("strong_emphasis")
+      .find((node) => node.text === nestedStrong);
+    assert.equal(nest?.hasError, false);
+    assert.equal(nest.descendantsOfType("strong_emphasis").length, inlineDepth);
+  });
+}
+
+test("A reference that matches a first definition never becomes text without an error", () => {
+  const source = `[a]: /u\n\n${labels(4000)}`;
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.endIndex, source.length);
+  for (const paragraph of root.descendantsOfType("paragraph")) {
+    if (paragraph.hasError) continue;
+    assert.equal(
+      paragraph.descendantsOfType("link").length,
+      1,
+      `the paragraph at ${paragraph.startIndex}`,
+    );
+  }
+});
+
 test("A quoted task keeps its leading markers across scanner queues", () => {
   const prefix = ">   \f\n".repeat(spanningCount);
   const source = `> - \v\n${prefix}>   [\n>   ] [a]\n\n[a]: /u`;
@@ -336,6 +519,7 @@ test("Quoted whitespace at paragraph edges keeps every marker with its owner acr
 });
 
 const wideSpan = codeSpan(256);
+const queueOffsets = 12;
 const minEscapes = 300;
 const maxEscapes = 700;
 for (const { name, prefix, suffix, type, expected } of [
@@ -472,6 +656,52 @@ test("Emphasis closes right after an address wherever the queue is cut", () => {
   }
 });
 
+test("A run of delimiters pairs up as a whole wherever the queue is cut", () => {
+  const parser = createParser();
+  const run = (count) => "*".repeat(count);
+  for (let count = 0; count < queueOffsets; count++) {
+    for (const { before, source, depth } of [
+      { before: "a", source: `${run(800)}b${run(800)}c`, depth: 400 },
+      { before: "\\*", source: `${run(700)}(b)${run(700)} c`, depth: 350 },
+      {
+        before: `a ${run(100)}`,
+        source: `${run(700)}(b)${run(700)} c`,
+        depth: 350,
+      },
+    ]) {
+      const label = `${count} escapes before ${before.slice(0, 4)}`;
+      const start = "\\#".repeat(count) + before;
+      const root = parser.parse(start + source).rootNode;
+      assert.equal(root.hasError, false, label);
+      const strong = root.descendantsOfType("strong_emphasis");
+      assert.equal(strong.length, depth, label);
+      assert.equal(strong[0].startIndex, start.length, label);
+    }
+  }
+});
+
+test("Addresses in a row stay whole wherever the queue is cut", () => {
+  const parser = createParser();
+  for (let count = 0; count < queueOffsets; count++) {
+    for (const { source, address } of [
+      { source: ")__a@b.c", address: "_a@b.c" },
+      { source: " a\\_@b.c&amp;", address: "a\\_@b.c" },
+      { source: "<a@b.c>", address: "a@b.c" },
+    ]) {
+      const { rootNode } = parser.parse(
+        "\\#".repeat(count) + source.repeat(entityCount),
+      );
+      const label = `${count} escapes before ${source}`;
+      assert.equal(rootNode.hasError, false, label);
+      assert.deepEqual(
+        rootNode.descendantsOfType("email_address").map((node) => node.text),
+        Array(entityCount).fill(address),
+        label,
+      );
+    }
+  }
+});
+
 test("Every text of a cell keeps its escaped pipes apart across queue cuts", () => {
   const parser = createParser();
   for (let count = minEscapes; count <= maxEscapes; count++) {
@@ -522,6 +752,49 @@ test("An address after a reference to a space starts there however long the para
       ["a@b.c"],
       `${count} at signs`,
     );
+  }
+});
+
+test("Hard line breaks and addresses stay whole however many delimiters and at signs precede them", () => {
+  const parser = createParser();
+  for (let count = minEscapes; count <= maxEscapes; count++) {
+    for (const { source, types } of [
+      {
+        source: `${"a* ".repeat(count)}@  \nb`,
+        types: ["text", "hard_line_break", "text"],
+      },
+      {
+        source: `${"@ ".repeat(count)}a@b.c @`,
+        types: ["text", "extended_autolink", "text"],
+      },
+    ]) {
+      const [paragraph] = parser.parse(source).rootNode.children;
+      assert.deepEqual(
+        paragraph.children.map((node) => node.type),
+        types,
+        `${count} times ${source.slice(0, 2)}`,
+      );
+    }
+  }
+});
+
+test("The space before a closing delimiter on a quoted line is part of no value wherever the queue is cut", () => {
+  const parser = createParser();
+  for (let count = minEscapes; count * 2 <= maxLabelLength; count++) {
+    const lines = "a\n> ".repeat(count);
+    for (const { type, source } of [
+      { type: "link_label", source: `> [${lines}]: /u` },
+      { type: "link_title", source: `> [b]: /u\n> '${lines}'` },
+      { type: "link_title", source: `> [b](/u\n> '${lines}')` },
+    ]) {
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false, `${count} lines in a ${type}`);
+      assert.deepEqual(
+        root.descendantsOfType(type).map((node) => node.text),
+        [...Array(count).fill("a\n")],
+        `${count} lines in a ${type}`,
+      );
+    }
   }
 });
 

@@ -653,6 +653,8 @@ www.a.b./x www.a.b..x http://a.b.*x www.a.b_/x
 Only earlier host components may contain underscores
 ==================
 http://bad_host.org https://a.b.c.d.e.f.g.h.i.j.k.l.bad_host.org https://ok_host.a.org/path_x
+
+http://a.é.b_c http://a_é.b.c
 ---
 
 (document
@@ -660,7 +662,30 @@ http://bad_host.org https://a.b.c.d.e.f.g.h.i.j.k.l.bad_host.org https://ok_host
     (text)
     (extended_autolink
       (uri
+        (uri_text))))
+  (paragraph
+    (text)
+    (extended_autolink
+      (uri
         (uri_text)))))
+
+==================
+Domain segments may start with hyphens and underscores but exclude backslashes
+:cst
+==================
+http://-a.b http://_a.b.c http://a\b.c
+---
+
+0:0  - 0:38   document
+0:0  - 0:38     paragraph
+0:0  - 0:11       extended_autolink
+0:0  - 0:11         uri
+0:0  - 0:11           uri_text `http://-a.b`
+0:11 - 0:12       text ` `
+0:12 - 0:25       extended_autolink
+0:12 - 0:25         uri
+0:12 - 0:25           uri_text `http://_a.b.c`
+0:25 - 0:38       text ` http://a\\b.c`
 
 ==================
 A failed domain does not hide a later URL after an underscore
@@ -821,6 +846,24 @@ a@b.c@d.e a@b.c._
 1:0  - 1:5          email_address
 1:0  - 1:5            email_address_text `a@b.c`
 1:5  - 1:17       text `@d.e a@b.c._`
+
+==================
+Underscores may start later segments but do not join a scheme to an address
+:cst
+==================
+a@b.c._d _xmpp:a@b.c xmpp:xmpp:a@b.c
+---
+
+0:0  - 0:36   document
+0:0  - 0:36     paragraph
+0:0  - 0:8        extended_autolink
+0:0  - 0:8          email_address
+0:0  - 0:8            email_address_text `a@b.c._d`
+0:8  - 0:10       text ` _`
+0:10 - 0:20       extended_autolink
+0:10 - 0:20         uri
+0:10 - 0:20           uri_text `xmpp:a@b.c`
+0:20 - 0:36       text ` xmpp:xmpp:a@b.c`
 
 ==================
 Character references stand apart in URLs and escapes only in addresses

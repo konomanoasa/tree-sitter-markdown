@@ -209,6 +209,28 @@ A link destination on the following line does not define a footnote
     (code_text)))
 
 ==================
+A caret alone and a caret before a nested bracket are no footnote labels
+==================
+[^]: /u
+
+[^a[b]: c
+
+[^] [^a[b]
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (paragraph
+    (text))
+  (paragraph
+    (link
+      (text))
+    (text)))
+
+==================
 A four-column indent after a definition keeps a footnote marker in the paragraph
 ==================
 [a]: /u

@@ -1,7 +1,10 @@
 const delimited = ($, open, close, delimiter) =>
   seq(alias(open, delimiter), repeat1($._inline), alias(close, delimiter));
 
-const line = ($, leaf) => seq($._code_line, $._line_prefix, optional(leaf));
+const line = ($, leaf) =>
+  seq($._code_line, $._line_prefix, choice(leaf, $._end));
+
+const separated = ($, block) => prec.right(seq(block, repeat($._blank)));
 
 const part = ($, name, leaf) => choice(field(name, leaf), $._split);
 
@@ -176,7 +179,7 @@ export default grammar({
   rules: {
     document: ($) => repeat($._block),
     _unmatchable: () => token(seq(/[\s\S]/, /[^\s\S]/)),
-    _block: ($) => choice($._blank, $._quote_line, $._content),
+    _block: ($) => choice($._blank, $._quote_line, separated($, $._content)),
     _content: ($) =>
       choice(
         $.atx_heading,
@@ -207,7 +210,8 @@ export default grammar({
         repeat($._block),
         $._close_quote,
       ),
-    _quote_line: ($) => seq($._continued_quote, $.block_quote_marker),
+    _quote_line: ($) =>
+      separated($, seq($._continued_quote, $.block_quote_marker)),
     atx_heading: ($) =>
       seq(
         $._atx,
@@ -218,18 +222,14 @@ export default grammar({
       ),
     list: ($) =>
       seq(
-        $._list,
-        repeat1(
-          seq(
-            repeat(choice($._blank, $._quote_line)),
-            choice($.list_item, $.task_list_item),
-          ),
-        ),
+        $._list_entry,
+        repeat(seq(repeat(choice($._blank, $._quote_line)), $._list_entry)),
         $._close_list,
       ),
+    _list_entry: ($) => separated($, choice($.list_item, $.task_list_item)),
     _item_start: ($) =>
       seq(
-        $._item,
+        choice($._list, $._item),
         optional($.list_number),
         $.list_marker,
         repeat(choice($._blank, $._quote_line)),
@@ -259,7 +259,7 @@ export default grammar({
         $._delimiters,
         $._line_prefix,
         $.table_delimiter_row,
-        repeat(seq($._row, $._line_prefix, $.table_row)),
+        repeat($._table_line),
         $._end,
       ),
     table_header: ($) => seq($._table, repeat1($._table_part)),
@@ -281,7 +281,8 @@ export default grammar({
         $.table_delimiter,
         optional(alias($._colon, ":")),
       ),
-    table_row: ($) => repeat1($._table_part),
+    _table_line: ($) => seq($._row, $._line_prefix, $.table_row),
+    table_row: ($) => seq(repeat1($._table_part), $._end),
     _line_prefix: ($) => seq($._newline, repeat($.block_quote_marker)),
     _code_continuation: ($) => line($, $.code_text),
     fenced_code_block: ($) =>

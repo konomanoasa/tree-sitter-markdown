@@ -301,6 +301,26 @@ The HTML block owns the quote marker after an unfinished tag
 1:2 - 1:3         html_text `]`
 
 ==================
+The blank line after a list item is outside its unfinished HTML block
+:cst
+==================
+- <script
+
+a
+---
+
+0:0 - 2:1   document
+0:0 - 1:0     list
+0:0 - 1:0       list_item
+0:0 - 0:1         list_marker `-`
+0:2 - 1:0         html_block
+0:2 - 0:9           start_tag
+0:2 - 0:3             "<"
+0:3 - 0:9             name: tag_name `script`
+2:0 - 2:1     paragraph
+2:0 - 2:1       text `a`
+
+==================
 An equals sign keeps the following quote marker only when a value follows
 :cst
 ==================
@@ -725,6 +745,27 @@ Dedenting to an identical marker returns to the outer list
       (list_marker)
       (paragraph
         (text)))))
+
+==================
+An item after an empty one may be indented as far as its content would be
+==================
+-
+
+  - b
+
+  c
+---
+
+(document
+  (list
+    (list_item
+      (list_marker))
+    (list_item
+      (list_marker)
+      (paragraph
+        (text))))
+  (paragraph
+    (text)))
 
 ==================
 An unquoted item starts a new list outside the quote

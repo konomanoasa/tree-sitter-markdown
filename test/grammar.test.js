@@ -727,6 +727,8 @@ test("A checkbox can follow leading whitespace only within the first paragraph",
     { source: "- \f\n  [x] a", type: "task_list_item", paragraphs: ["a"] },
     { source: "- [ ] ", type: "task_list_item", paragraphs: [] },
     { source: "- [ ] \v", type: "task_list_item", paragraphs: ["\v"] },
+    { source: "- [ ]\v", type: "task_list_item", paragraphs: ["\v"] },
+    { source: "- xx] a", type: "list_item", paragraphs: ["xx] a"] },
     { source: "- [x]\n  \f ", type: "task_list_item", paragraphs: ["\f"] },
     {
       source: "- \v\r\n  \f\r\n  [x] a\r\n  ===",

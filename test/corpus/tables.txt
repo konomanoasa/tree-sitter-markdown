@@ -69,6 +69,19 @@ c|d
 4:2 - 4:3           text `d`
 
 ==================
+Lines of a single pipe have no cell to form a table header
+==================
+|
+|
+---
+
+(document
+  (paragraph
+    (text)
+    (soft_line_break)
+    (text)))
+
+==================
 Mismatched delimiter count preserves the paragraph
 ==================
 a | b
@@ -98,6 +111,22 @@ b|c
     (soft_line_break)
     (text)
     (soft_line_break)
+    (text)))
+
+==================
+A mismatched delimiter row that a definition takes is no header either
+==================
+[a]:
+-|-
+-|-
+---
+
+(document
+  (link_reference_definition
+    label: (link_label)
+    destination: (link_destination
+      (destination_text)))
+  (paragraph
     (text)))
 
 ==================

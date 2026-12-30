@@ -44,6 +44,8 @@ function checkEdit(before, startIndex, remove, insert) {
   applyEdit(parser, tree, source, startIndex, insert, remove);
 }
 
+const manyLabels = "[a] [^a] [b] [c]\n\n".repeat(1600);
+
 for (const [name, source, startIndex, remove, insert] of [
   ["Split a paragraph between multibyte characters", "あい", 1, "", "\n\n"],
   ["Add content to a whitespace-only paragraph", "\v\f\n# b", 1, "", "a"],
@@ -67,6 +69,20 @@ for (const [name, source, startIndex, remove, insert] of [
   ["Nest the first line of an alert", "> [!TIP]\n> x", 0, "", "> "],
   ["Split emphasis across two block quotes", "> *a\n> b*", 5, "", "\n"],
   ["Add a definition after a shortcut reference", "[a]", 3, "", "\n\n[a]: /u"],
+  [
+    "Define a label after more labels than the state holds",
+    `${manyLabels}[a]: /u`,
+    manyLabels.length,
+    "",
+    "[b]: /v\n",
+  ],
+  [
+    "Add a reference before more labels than the state holds",
+    `${manyLabels}[a]: /u`,
+    0,
+    "",
+    "[a] ",
+  ],
   ["Indent a definition into a code block", "[a]\n\n[a]: /u", 5, "", "    "],
   [
     "Invalidate an earlier shortcut by indenting the second definition",
@@ -413,34 +429,6 @@ for (const { name, source, startIndex, remove, insert } of [
     insert: "> ",
   },
   {
-    name: "Typing at the end of a heading",
-    source: "# aa\n# bb\n# cc\n# dd\n",
-    startIndex: 9,
-    remove: "",
-    insert: "b",
-  },
-  {
-    name: "Typing at the end of a row",
-    source: "aa|bb\n--|--\ncc|dd\nee|ff",
-    startIndex: 17,
-    remove: "",
-    insert: "d",
-  },
-  {
-    name: "Typing in a nested item",
-    source: "- aa\n  - bb\n  - cc\n- dd",
-    startIndex: 11,
-    remove: "",
-    insert: "b",
-  },
-  {
-    name: "Typing in a task before any link",
-    source: "- [ ] aa\n- [ ] bb\n- [ ] cc",
-    startIndex: 8,
-    remove: "",
-    insert: "a",
-  },
-  {
     name: "Adding an item",
     source: "- aa\n- bb\n- cc\n- dd",
     startIndex: 4,
@@ -463,6 +451,148 @@ for (const { name, source, startIndex, remove, insert } of [
       insert,
     );
     assert.equal(lastText(tree), expected);
+  });
+}
+
+const laterCount = 20;
+
+for (const { name, source, startIndex, type } of [
+  {
+    name: "in a heading",
+    source: `# a\n${"# b\n".repeat(laterCount)}`,
+    startIndex: 3,
+    type: "atx_heading",
+  },
+  {
+    name: "in the last line of a code block",
+    source: `~~~\na\n~~~\n\n${"b\n\n".repeat(laterCount)}`,
+    startIndex: 5,
+    type: "paragraph",
+  },
+  {
+    name: "in a code line between blank lines",
+    source: `~~~\n\na\n\n${"b\n\n".repeat(laterCount)}~~~`,
+    startIndex: 6,
+    type: "code_text",
+  },
+  {
+    name: "at the end of a table",
+    source: `a|b\n-|-\nc|d\n\n${"e\n\n".repeat(laterCount)}`,
+    startIndex: 11,
+    type: "paragraph",
+  },
+  {
+    name: "in a row",
+    source: `a|b\n-|-\nc|d\n${"e|f\n".repeat(laterCount)}`,
+    startIndex: 11,
+    type: "table_row",
+  },
+  {
+    name: "at the end of a quote",
+    source: `> a\n\n${"b\n\n".repeat(laterCount)}`,
+    startIndex: 3,
+    type: "paragraph",
+  },
+  {
+    name: "in a paragraph of a quote",
+    source: `> a\n>\n> b\n${">\n> c\n".repeat(laterCount)}`,
+    startIndex: 9,
+    type: "paragraph",
+  },
+  {
+    name: "at the end of a list",
+    source: `- a\n- b\n\n${"c\n\n".repeat(laterCount)}`,
+    startIndex: 7,
+    type: "paragraph",
+  },
+  {
+    name: "in the first item",
+    source: `- a\n${"- b\n".repeat(laterCount)}`,
+    startIndex: 3,
+    type: "list_item",
+  },
+  {
+    name: "in a nested item",
+    source: `- a\n  - b\n${"- c\n  - d\n".repeat(laterCount / 2)}`,
+    startIndex: 9,
+    type: "list_item",
+  },
+  {
+    name: "in a paragraph of an item",
+    source: `- a\n\n  b\n\n${"  c\n\n".repeat(laterCount)}`,
+    startIndex: 8,
+    type: "paragraph",
+  },
+  {
+    name: "in a task before any link",
+    source: `- [ ] a\n${"- [ ] b\n".repeat(laterCount)}`,
+    startIndex: 7,
+    type: "task_list_item",
+  },
+]) {
+  test(`Typing ${name} reuses the later nodes`, () => {
+    const parser = createParser();
+    const initial = parser.parse(source);
+    // The adjacent node may be rebuilt.
+    const laterNodes = (tree) =>
+      tree.rootNode
+        .descendantsOfType(type)
+        .slice(1 - laterCount)
+        .map((n) => n.id);
+    const expected = laterNodes(initial);
+    const { tree } = applyEdit(parser, initial, source, startIndex, "", "x");
+    assert.deepEqual(laterNodes(tree), expected);
+  });
+}
+
+for (const { name, initial, edits } of [
+  {
+    name: "Table rows",
+    initial: "a|b\n-|-\nc|d\ne|f\n\ng",
+    edits: [
+      { startIndex: 9, remove: "", insert: "x" },
+      { startIndex: 16, remove: "", insert: "|" },
+      { startIndex: 13, remove: "e|f|", insert: "- e" },
+      { startIndex: 13, remove: "- e", insert: "|" },
+      { startIndex: 12, remove: "\n|", insert: "" },
+    ],
+  },
+  {
+    name: "Quoted code lines around a blank line",
+    initial: "> ~~~\n> a\n>\n> b\n> ~~~\n\nc",
+    edits: [
+      { startIndex: 8, remove: "a", insert: "" },
+      { startIndex: 10, remove: "", insert: " x" },
+      { startIndex: 10, remove: " x", insert: " " },
+      { startIndex: 9, remove: "> \n", insert: "" },
+      { startIndex: 9, remove: "> b", insert: "> ~~~" },
+    ],
+  },
+  {
+    name: "Blocks behind the margins of an item and a quote",
+    initial: "- a\n\n  b\n  - c\n\n> d\n> e",
+    edits: [
+      { startIndex: 8, remove: "", insert: "x" },
+      { startIndex: 5, remove: "  ", insert: "\t" },
+      { startIndex: 9, remove: "  ", insert: "" },
+      { startIndex: 14, remove: "> ", insert: ">\t" },
+      { startIndex: 3, remove: "", insert: "\n- [ ] f" },
+    ],
+  },
+]) {
+  test(`${name} match a fresh tree after each of several edits`, () => {
+    const parser = createParser();
+    let source = initial;
+    let tree = parser.parse(source);
+    for (const { startIndex, remove, insert } of edits)
+      ({ source, tree } = applyEdit(
+        parser,
+        tree,
+        source,
+        startIndex,
+        remove,
+        insert,
+      ));
   });
 }
 
