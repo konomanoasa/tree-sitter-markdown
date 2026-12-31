@@ -89,6 +89,9 @@ jobs:
         run: npm exec --call "node --test test/rust/build.test.js"
       - name: Test Swift builds
         run: npm exec --call "node --test test/swift/build.test.js"
+      - name: Test Wasm builds
+        if: runner.os == 'Linux'
+        run: npm exec --call "node --test test/wasm/build.test.js"
       - name: Validate queries
         if: runner.os == 'macOS'
         shell: bash

@@ -533,7 +533,6 @@ for (const { name, source, startIndex, type } of [
   test(`Typing ${name} reuses the later nodes`, () => {
     const parser = createParser();
     const initial = parser.parse(source);
-    // The adjacent node may be rebuilt.
     const laterNodes = (tree) =>
       tree.rootNode
         .descendantsOfType(type)

@@ -37,6 +37,7 @@ const required = [
   "support/build.js",
   "support/cst.js",
   "support/parser.js",
+  "wasm/build.test.js",
 ];
 if (bindings.c) required.push("c/bindings.test.c", "c/build.test.js");
 if (bindings.go) required.push("go/bindings_test.go", "go/build.test.js");

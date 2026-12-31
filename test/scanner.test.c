@@ -512,7 +512,6 @@ static void test_cut_strong_emphasis_ends_at_one_mark_in_other_text(void) {
 }
 
 static void test_text_cut_in_a_run_goes_on_at_tildes_in_other_text(void) {
-  // The queue cuts after the first delimiter.
   enum { RUN = 954, TAIL = 16 };
   char source[RUN + 7 + TAIL + 1] = {0}, other[sizeof(source)] = {0};
   memset(source, '\\', sizeof(source) - 1);

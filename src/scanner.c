@@ -53,7 +53,6 @@ struct Context {
   uint8_t levels[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
 };
 
-// Beyond the limit, PART reindexes, WHOLE has no matches, CUT cannot decide.
 enum { PART, WHOLE, CUT };
 
 typedef struct {
@@ -133,7 +132,7 @@ static bool alnum(int32_t c) {
   return alpha(c) || digit(c);
 }
 static bool one_of(int32_t c, const char *chars) {
-  return c > 0 && c < 128 && strchr(chars, c);
+  return c > 0 && c < 128 && memchr(chars, c, strlen(chars));
 }
 static int32_t fold(int32_t c) {
   return c >= 'A' && c <= 'Z' ? c + 32 : c;
@@ -986,7 +985,8 @@ static Marker marker(Input *s, Position start) {
   int32_t c = at(s, p);
   if (!one_of(c, ordered ? ".)" : "-+*") || !space(at(s, p + 1)))
     return (Marker){0};
-  uint8_t type = (uint8_t)(strchr(signs, c) - signs + 1);
+  const char *sign = memchr(signs, c, sizeof(signs) - 1);
+  uint8_t type = (uint8_t)(sign - signs + 1);
   uint32_t after = p + 1;
   Position next = {.pos = after, .column = start.column + after - pos};
   Position content = indent(s, next, 5);
@@ -1207,12 +1207,10 @@ typedef struct {
 
   Kind kind;
   uint32_t start, limit, trailing;
-  // Mid-run cuts retain the preceding character and consumed delimiter count.
   int32_t before;
   uint32_t marks;
   uint32_t link_close;
   Tokens open;
-  // The last backtick slot also covers wider runs.
   uint32_t unclosed[COUNT(html_forms) + TICK_WIDTHS];
   uint32_t *last_ticks, widest;
   uint32_t closing;
@@ -2707,7 +2705,6 @@ static bool enqueue(Input *s, const Tokens *items, size_t room, Text *text) {
   Scanner *scanner = text->scanner;
   State *state = &scanner->state;
   if (!items->size) return true;
-  // Each token needs at least two bytes.
   Cut cuts[QUEUE_SIZE / 2 + 1];
   uint32_t count = 0, pos = text->queued, i = 0;
   Html html = state->html;
