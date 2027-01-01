@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   parser:
     name: Test parsers (${{ matrix.os }})
@@ -21,48 +25,44 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26.15.1
-      - name: Set up Clang on Linux and macOS
-        if: runner.os != 'Windows'
-        shell: bash
-        run: printf 'CC=clang\nCXX=clang++\n' >>"$GITHUB_ENV"
       - uses: tree-sitter/setup-action@v2
         with:
           install-lib: false
-      - uses: msys2/setup-msys2@v2
-        if: runner.os == 'Windows'
-        id: msys2
-        with:
-          msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-clang
-      - name: Configure cgo on Windows
-        if: runner.os == 'Windows'
-        env:
-          GOENV: ${{ runner.temp }}\go.env
-          GO_CC: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin\clang.exe
-        run: |
-          go env -w "CC=$env:GO_CC"
-          "GOENV=$env:GOENV" >> $env:GITHUB_ENV
       - uses: astral-sh/setup-uv@v9.0.0
         with:
           version: "0.13.10"
           python-version: "3.15"
-      - name: Set up Rust
-        shell: bash
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - name: Set up build and query tools
+
+      - name: Set up Clang on Linux and macOS
+        if: runner.os != 'Windows'
+        run: printf 'CC=clang\nCXX=clang++\n' >>"$GITHUB_ENV"
+      - name: Configure the macOS SDK
         if: runner.os == 'macOS'
-        shell: bash
         run: |
-          brew install ts_query_ls
           printf 'CFLAGS=-std=c17\nSDKROOT=%s\n' \
             "$(xcrun --sdk macosx --show-sdk-path)" >>"$GITHUB_ENV"
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        id: msys2
+        with:
+          msystem: CLANG64
+          install: make mingw-w64-clang-x86_64-clang
+      - name: Configure cgo on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GOENV: ${{ runner.temp }}\go.env
+          GO_CC: ${{ steps.msys2.outputs.msys2-location }}\clang64\bin\clang.exe
+        run: |
+          go env -w "CC=$env:GO_CC"
+          "GOENV=$env:GOENV" >> $env:GITHUB_ENV
+
       - run: npm ci
       - name: Set up Python environment
         run: uv sync --locked --no-editable
       - name: Fetch Rust dependencies
         run: cargo fetch --locked
+
       - uses: tree-sitter/parser-test-action@v3
         with:
           generate: false
@@ -74,8 +74,10 @@ jobs:
           test-swift: true
       - name: Test Python binding
         run: uv run --no-sync poe test
+
       - name: Test C builds
-        shell: bash
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
         run: |
           export VCPKG_ROOT="${VCPKG_ROOT:-$VCPKG_INSTALLATION_ROOT}"
           npm exec --call "node --test test/c/build.test.js"
@@ -89,12 +91,14 @@ jobs:
         run: npm exec --call "node --test test/rust/build.test.js"
       - name: Test Swift builds
         run: npm exec --call "node --test test/swift/build.test.js"
+
       - name: Test Wasm builds
         if: runner.os == 'Linux'
         run: npm exec --call "node --test test/wasm/build.test.js"
       - name: Validate queries
-        if: runner.os == 'macOS'
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install ts_query_ls
           npm run build:parser
           npm run check:queries

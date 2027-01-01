@@ -16,7 +16,6 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { copyFiles, createTreeSitter } from "../scripts/tree-sitter.js";
 import {
-  assertLicenses,
   configuration,
   execute,
   referencePlatform,
@@ -244,7 +243,6 @@ test("npm archives reproduce all generated files", () => {
   using scratch = mkdtempDisposableSync(join(tmpdir(), "grammar-dist-"));
   const directory = scratch.path;
   const source = unpackNpmArchive(directory);
-  assertLicenses(source);
   assert.ok(existsSync(join(source, "scripts/generate-unicode.js")));
 
   const modules = join(directory, "node_modules");

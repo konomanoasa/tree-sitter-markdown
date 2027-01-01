@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import {
   copyFileSync,
   mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
+  mkdtempDisposableSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
-import npmPackage from "../../package.json" with { type: "json" };
 import {
   assertLicenses,
   assertMetadata,
+  distributionName,
+  findArchive,
   referencePlatform,
   root,
   run,
@@ -35,16 +34,64 @@ function packageMetadata(cwd) {
       cwd,
     ),
   );
-  const [crate] = packages;
   assert.equal(packages.length, 1);
-  return crate;
+  return packages[0];
+}
+
+function unpackCargoArchive(directory) {
+  const target = join(directory, "cargo-package");
+  run("cargo", [
+    "package",
+    "--locked",
+    "--offline",
+    "--allow-dirty",
+    "--no-verify",
+    "--target-dir",
+    target,
+  ]);
+  const output = join(target, "package");
+  const archive = findArchive(output, ".crate");
+  const extracted = join(output, "cargo");
+  mkdirSync(extracted);
+  run("tar", ["-xf", basename(archive), "-C", "cargo"], output);
+  const source = join(extracted, basename(archive, ".crate"));
+  assertLicenses(source);
+  return source;
+}
+
+function createConsumer(consumer, source) {
+  const crate = packageMetadata(source);
+  const runtime = crate.dependencies.find(
+    ({ name, kind }) => name === "tree-sitter" && kind === "dev",
+  );
+  const bindings = crate.targets.find(
+    ({ name, kind }) => name === "bindings" && kind.includes("test"),
+  );
+  assert.ok(runtime, "Cargo.toml must declare the Tree-sitter test runtime");
+  assert.ok(bindings, "Cargo.toml must declare the bindings integration test");
+
+  mkdirSync(join(consumer, "tests"), { recursive: true });
+  copyFileSync(bindings.src_path, join(consumer, "tests/bindings.rs"));
+  writeFileSync(
+    join(consumer, "Cargo.toml"),
+    [
+      "[package]",
+      'name = "grammar-consumer"',
+      'version = "0.0.0"',
+      'edition = "2024"',
+      "[dependencies]",
+      `${crate.name} = { path = ${JSON.stringify(source)} }`,
+      `tree-sitter = ${JSON.stringify(runtime.req)}`,
+      "",
+    ].join("\n"),
+  );
 }
 
 test("Rust metadata matches the grammar and license", {
   skip: !referencePlatform,
 }, () => {
   const crate = packageMetadata(root);
-  assert.equal(crate.name, npmPackage.name.replace(/^@([^/]+)\//, "$1-"));
+  assert.equal(crate.name, distributionName);
   assertMetadata(
     crate.version,
     crate.description,
@@ -53,68 +100,19 @@ test("Rust metadata matches the grammar and license", {
   );
 });
 
-test("a Rust consumer builds and uses the bindings from npm and Cargo archives", () => {
-  const directory = mkdtempSync(join(tmpdir(), "rust-dist-"));
-  try {
-    const npmSource = unpackNpmArchive(directory);
-    const cargoTarget = join(directory, "cargo-package");
-    run("cargo", [
-      "package",
-      "--locked",
-      "--offline",
-      "--allow-dirty",
-      "--no-verify",
-      "--target-dir",
-      cargoTarget,
-    ]);
-    const packageDirectory = join(cargoTarget, "package");
-    const archives = readdirSync(packageDirectory).filter((name) =>
-      name.endsWith(".crate"),
-    );
-    assert.equal(archives.length, 1);
-    const cargoRoot = join(packageDirectory, "cargo");
-    mkdirSync(cargoRoot);
-    run("tar", ["-xf", archives[0], "-C", "cargo"], packageDirectory);
-    const cargoSource = join(cargoRoot, archives[0].slice(0, -".crate".length));
-    assertLicenses(cargoSource);
-
-    for (const [format, source] of [
-      ["npm", npmSource],
-      ["cargo", cargoSource],
-    ]) {
+test("a Rust consumer builds and uses the bindings from npm and Cargo archives", async (t) => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "rust-dist-"));
+  const directory = scratch.path;
+  for (const [format, unpack] of Object.entries({
+    npm: unpackNpmArchive,
+    cargo: unpackCargoArchive,
+  })) {
+    await t.test(format, () => {
+      const source = unpack(directory);
       const consumer = join(directory, format);
-      mkdirSync(join(consumer, "tests"), { recursive: true });
-      const crate = packageMetadata(source);
-      const runtime = crate.dependencies.find(
-        ({ name, kind }) => name === "tree-sitter" && kind === "dev",
-      );
-      const bindings = crate.targets.find(
-        ({ name, kind }) => name === "bindings" && kind.includes("test"),
-      );
-      assert.ok(
-        runtime,
-        "Cargo.toml must declare the Tree-sitter test runtime",
-      );
-      assert.ok(
-        bindings,
-        "Cargo.toml must declare the bindings integration test",
-      );
-      copyFileSync(bindings.src_path, join(consumer, "tests/bindings.rs"));
+      createConsumer(consumer, source);
       if (format === "cargo")
         copyFileSync(join(source, "Cargo.lock"), join(consumer, "Cargo.lock"));
-      writeFileSync(
-        join(consumer, "Cargo.toml"),
-        [
-          "[package]",
-          'name = "grammar-consumer"',
-          'version = "0.0.0"',
-          'edition = "2024"',
-          "[dependencies]",
-          `${crate.name} = { path = ${JSON.stringify(source)} }`,
-          `tree-sitter = ${JSON.stringify(runtime.req)}`,
-          "",
-        ].join("\n"),
-      );
       const output = run(
         "cargo",
         [
@@ -128,8 +126,6 @@ test("a Rust consumer builds and uses the bindings from npm and Cargo archives",
         consumer,
       );
       assert.match(output, /^test result: ok[.] [1-9][0-9]* passed;/m);
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
+    });
   }
 });

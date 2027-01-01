@@ -10,7 +10,6 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { configureCBinding } from "../../scripts/configure-clangd.js";
 import {
-  assertLicenses,
   configuration,
   packageName,
   referencePlatform,
@@ -20,17 +19,25 @@ import {
 
 const windows = process.platform === "win32";
 const compiler = process.env.CC ?? "clang";
-
+const binding = join(import.meta.dirname, "bindings.test.c");
 const runtime = readFileSync(
   join(configureCBinding(), "runtime-prefix.txt"),
   "utf8",
 ).trim();
-if (windows)
-  process.env.PATH = [join(runtime, "bin"), process.env.PATH].join(delimiter);
+
+function prependPath(...directories) {
+  return { PATH: [...directories, process.env.PATH].join(delimiter) };
+}
+
+function makeEnvironment() {
+  if (!windows) return {};
+  const root = process.env.MSYS2_ROOT;
+  assert.ok(root, "Set MSYS2_ROOT to the MSYS2 installation directory.");
+  return prependPath(join(root, "clang64", "bin"), join(root, "usr", "bin"));
+}
 
 function installGrammar(build, directory) {
   const source = unpackNpmArchive(directory);
-  assertLicenses(source);
   const prefix = join(directory, "install");
   if (build === "CMake") {
     run(
@@ -53,8 +60,15 @@ function installGrammar(build, directory) {
       directory,
     );
   } else {
-    run("make", [`CC=${compiler}`], source);
-    run("make", ["install", `CC=${compiler}`, `PREFIX=${prefix}`], source);
+    const env = makeEnvironment();
+    const args = windows ? [] : [`CC=${compiler}`];
+    run("make", args, source, env);
+    run(
+      "make",
+      ["install", ...args, `PREFIX=${prefix.replaceAll("\\", "/")}`],
+      source,
+      env,
+    );
   }
 
   const lib = join(prefix, "lib");
@@ -70,65 +84,69 @@ function installGrammar(build, directory) {
   return { prefix, lib, pc };
 }
 
-function compileConsumer(directory, { prefix, lib, pc }) {
-  const binary = join(directory, windows ? "consumer.exe" : "consumer");
-  const binding = join(import.meta.dirname, "bindings.test.c");
-  const args = [];
-  if (windows) {
-    args.push(
+function buildWindowsConsumer(build, directory) {
+  const binary = join(directory, "consumer.exe");
+  const { prefix, lib } = installGrammar(build, directory);
+  const library =
+    build === "CMake" ? `${packageName}.lib` : `lib${packageName}.dll.a`;
+  run(
+    compiler,
+    [
       "--driver-mode=cl",
       "/std:c17",
       "/MD",
-      binding,
       `/Fe:${binary}`,
-      `/I${join(prefix, "include")}`,
-      join(lib, `${packageName}.lib`),
-      `/I${join(runtime, "include")}`,
-      join(runtime, "lib", "tree-sitter.lib"),
-    );
-  } else {
-    const installed = run(
-      "pkg-config",
-      ["--variable=prefix", pc],
-      directory,
-    ).trim();
-    assert.equal(realpathSync(installed), realpathSync(prefix));
-    const flags = run(
-      "pkg-config",
-      ["--cflags", "--libs", pc, join(runtime, "lib/pkgconfig/tree-sitter.pc")],
-      directory,
-    );
-    writeFileSync(join(directory, "flags.rsp"), flags);
-    args.push(
-      "-std=c17",
       binding,
-      "-o",
-      binary,
-      "@flags.rsp",
-      `-Wl,-rpath,${lib}`,
-    );
-  }
-  run(compiler, args, directory);
-  return binary;
+      `/I${join(prefix, "include")}`,
+      `/I${join(runtime, "include")}`,
+      join(lib, library),
+      join(runtime, "lib", "tree-sitter.lib"),
+    ],
+    directory,
+  );
+  return {
+    binary,
+    prefix,
+    env: prependPath(join(prefix, "bin"), join(runtime, "bin")),
+  };
 }
 
-for (const build of windows ? ["CMake"] : ["CMake", "Make"]) {
+function buildPkgConfigConsumer(build, directory) {
+  const binary = join(directory, "consumer");
+  const { prefix, lib, pc } = installGrammar(build, directory);
+  const installed = run(
+    "pkg-config",
+    ["--variable=prefix", pc],
+    directory,
+  ).trim();
+  assert.equal(realpathSync(installed), realpathSync(prefix));
+  const flags = run(
+    "pkg-config",
+    ["--cflags", "--libs", pc, join(runtime, "lib/pkgconfig/tree-sitter.pc")],
+    directory,
+  );
+  writeFileSync(join(directory, "flags.rsp"), flags);
+  run(
+    compiler,
+    ["-std=c17", binding, "-o", binary, "@flags.rsp", `-Wl,-rpath,${lib}`],
+    directory,
+  );
+  return { binary, prefix, env: {} };
+}
+
+const buildConsumer = windows ? buildWindowsConsumer : buildPkgConfigConsumer;
+
+for (const build of ["CMake", "Make"]) {
   test(`a C consumer uses the bindings and highlights installed by ${build} from the npm archive`, () => {
     using scratch = mkdtempDisposableSync(join(tmpdir(), "c-dist-"));
-    const directory = scratch.path;
-    const installed = installGrammar(build, directory);
-    const binary = compileConsumer(directory, installed);
-    const highlights = configuration.grammars.map(({ name }) =>
-      join(
-        installed.prefix,
-        "share/tree-sitter/queries",
-        name,
-        "highlights.scm",
-      ),
+    const { binary, prefix, env } = buildConsumer(build, scratch.path);
+    const names = configuration.grammars.map(({ name }) => name);
+    const highlights = names.map((name) =>
+      join(prefix, "share/tree-sitter/queries", name, "highlights.scm"),
     );
     assert.deepEqual(
-      run(binary, highlights, directory).trim().split(/\r?\n/),
-      configuration.grammars.map(({ name }) => name),
+      run(binary, highlights, scratch.path, env).trim().split(/\r?\n/),
+      names,
     );
   });
 }

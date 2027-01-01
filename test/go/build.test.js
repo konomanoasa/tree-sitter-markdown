@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  assertLicenses,
   configuration,
   referencePlatform,
   run,
@@ -15,7 +14,6 @@ test("a Go module uses the bindings from the npm archive", () => {
   using scratch = mkdtempDisposableSync(join(tmpdir(), "go-dist-"));
   const directory = scratch.path;
   const source = unpackNpmArchive(directory);
-  assertLicenses(source);
 
   const { metadata } = configuration;
   const modulePath = metadata.links.repository.slice("https://".length);

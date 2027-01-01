@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  assertLicenses,
   configuration,
   packageName,
   referencePlatform,
@@ -16,7 +15,6 @@ test("a Swift package uses all public grammars and their highlights from the npm
   using scratch = mkdtempDisposableSync(join(tmpdir(), "swift-dist-"));
   const directory = scratch.path;
   const source = unpackNpmArchive(directory);
-  assertLicenses(source);
 
   const moduleName = packageName
     .split("-")

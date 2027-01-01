@@ -27,7 +27,7 @@ ifneq ($(findstring darwin,$(MACHINE)),)
   SONAME := lib$(NAME).$(ABI).dylib
   VERSIONED := lib$(NAME).$(ABI).$(MAJOR).dylib
   SHARED_FLAGS := -dynamiclib -Wl,-install_name,@rpath/$(VERSIONED)
-else ifneq ($(findstring mingw,$(MACHINE)),)
+else ifneq ($(filter %mingw32 %windows-gnu,$(MACHINE)),)
   SHARED := lib$(NAME).dll
   SHARED_FLAGS := -shared -Wl,--out-implib,$(BUILD)/$(SHARED).a
 else
