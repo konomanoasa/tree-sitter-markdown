@@ -1,5 +1,5 @@
 NAME := tree-sitter-markdown
-VERSION := 0.5.2
+VERSION := 0.5.3
 DESCRIPTION := Tree-sitter grammar for Markdown.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-markdown
 
