@@ -12,12 +12,24 @@ defaults:
     shell: bash
 
 jobs:
-  ci:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       actions: read
+      contents: read
     steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify tag matches grammar version
+        run: |
+          version=$(jq -er '.metadata.version | strings' tree-sitter.json)
+          readonly version
+          [[ $GITHUB_REF_NAME == "v$version" ]]
+
       - name: Wait for CI on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,42 +42,36 @@ jobs:
               -f branch=main -f event=push -f head_sha="$GITHUB_SHA" \
               -f per_page=100 \
               --jq '.workflow_runs | max_by(.run_number) |
-                if . == null then "pending"
-                elif .status != "completed" then .status
-                else "completed:" + .conclusion end')
+                if .status == "completed" then .conclusion else "pending" end')
+            printf 'CI for %s: %s\n' "$GITHUB_SHA" "$result"
             case "$result" in
-              completed:success)
-                printf 'CI passed for %s\n' "$GITHUB_SHA"
-                exit 0
-                ;;
-              completed:*)
-                printf 'CI did not succeed for %s: %s\n' "$GITHUB_SHA" "$result" >&2
-                exit 1
-                ;;
-              *)
-                printf 'Waiting for CI on %s: %s\n' "$GITHUB_SHA" "$result"
-                sleep "$poll_seconds"
-                ;;
+              success) break ;;
+              pending) sleep "$poll_seconds" ;;
+              *) exit 1 ;;
             esac
           done
+      - &verify-tag
+        name: Verify the tag still points to the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          readonly tag_sha
+          if [[ $tag_sha != "$GITHUB_SHA" ]]; then
+            printf '%s points to %s, expected %s\n' "$GITHUB_REF_NAME" "$tag_sha" "$GITHUB_SHA" >&2
+            exit 1
+          fi
 
   crates-io:
-    needs: ci
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
+      - *checkout
       - run: rustup toolchain install stable --profile minimal
-      - name: Verify tag matches package version
-        run: |
-          package_version=$(cargo +stable metadata --locked --no-deps --format-version 1 |
-            python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
-          readonly package_version
-          [[ $GITHUB_REF_NAME == "v$package_version" ]]
+      - *verify-tag
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
       - run: cargo +stable publish --locked
@@ -73,46 +79,80 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
   npm:
-    needs: ci
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
+      - *checkout
       - uses: actions/setup-node@v7
         with:
           node-version: 26.15.1
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Verify tag matches package version
-        run: |
-          package_version=$(node --input-type=module --eval 'import metadata from "./package.json" with { type: "json" }; console.log(metadata.version);')
-          readonly package_version
-          [[ $GITHUB_REF_NAME == "v$package_version" ]]
       - run: npm ci
+      - *verify-tag
       - run: npm publish
 
   pypi:
-    needs: ci
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
+      - *checkout
       - uses: astral-sh/setup-uv@v9.0.0
         with:
           version: "0.13.10"
           python-version: "3.15"
-      - name: Verify tag matches package version
-        run: |
-          package_version=$(uv run --no-project python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          readonly package_version
-          [[ $GITHUB_REF_NAME == "v$package_version" ]]
       - run: uv build --sdist --no-sources
+      - *verify-tag
       - run: uv publish --trusted-publishing always
+
+  wasm:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - run: npm ci
+      - name: Build and test the Wasm parsers
+        env:
+          TREE_SITTER_WASM_OUTPUT_DIR: ${{ runner.temp }}/wasm
+        run: npm exec --call "node --test test/wasm/build.test.js"
+      - *verify-tag
+      - name: Publish the Wasm parsers on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          readonly parsers=("$RUNNER_TEMP"/wasm/tree-sitter-*.wasm)
+          if ! jq -e --args '
+            [.grammars[].name | "tree-sitter-" + gsub("_"; "-") + ".wasm"] |
+            sort == ($ARGS.positional | sort)
+          ' "${parsers[@]##*/}" < tree-sitter.json > /dev/null; then
+            printf 'Wasm filenames do not match tree-sitter.json\n' >&2
+            exit 1
+          fi
+          assets=("${parsers[@]}" LICENSE)
+          if [[ -d unicode ]]; then
+            assets+=(LICENSE-UNICODE)
+          fi
+          for file in "${assets[@]}"; do
+            if [[ ! -f $file || ! -s $file ]]; then
+              printf 'Missing or empty release asset: %s\n' "$file" >&2
+              exit 1
+            fi
+          done
+          notes="WebAssembly parser for Tree-sitter."
+          if (( ${#parsers[@]} > 1 )); then
+            notes="WebAssembly parsers for Tree-sitter."
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "$notes" "${assets[@]}"
